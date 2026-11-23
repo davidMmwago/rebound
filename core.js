@@ -399,7 +399,7 @@ function dropHalf(S,h){for(const b of S.balls)if(b.alive&&b.owner===h){b.alive=f
 /* Mitosis damage cut: while two or more of your halves live, everything your side deals (not Minis' rams) is cut to S.splitCut. */
 const splitOn=S=>!!(S.twins&&S.twins.some(t=>t.alive));
 /* How hard your side pushes on a passed-on or Mini knock: your Knockback, or Impact on Bare Fists (they have no blade, so no Knockback). */
-const pushStat=S=>S.P.W.fist?S.P.impact+S.P.kb:S.P.kb;
+const pushStat=S=>S.P.W.fist?S.P.impact:S.P.kb;   // Bare Fists: Impact is their Knockback
 const nearestEnemy=S=>{const p=S.player;return enemies(S).sort((x,y)=>Math.hypot(x.x-p.x,x.y-p.y)-Math.hypot(y.x-p.x,y.y-p.y))[0]};
 const AUG_CODE={
  // bounce
@@ -726,13 +726,13 @@ function shownMult(S){return statView(S).mult}
 /* A stand-in fight state for the shop, so the same hooks can be read outside a fight. */
 function shopState(run){const P=calcPlayer(run,null),CB=RULES.combat;
  return{run,P,player:{maxhp:P.hp,hp:P.hp,spd:P.spd,r:P.size,ws:P.W.fist||P.noWeapon?[]:[{len:P.reach,spin:P.spin}]},over:{spd:Math.max(0,P.raw.spd-CB.maxPlayerSpeed),spin:Math.max(0,P.raw.spin-CB.maxSpin)},
-  count:{},balls:[],src:null,cur:null,t:0,lastBounce:-9,hitCount:0,ramp:{pow:0,mult:0,crit:0,spd:0,spin:1,reach:0,arrows:0}}}
+  count:{},balls:[],src:null,cur:null,t:0,lastBounce:-9,hitCount:0,ramp:{pow:0,mult:0,crit:0,spd:0,spin:1,reach:0,arrows:0,armor:0}}}
 function shopMult(run){return statView(shopState(run)).mult}
 /* The stat view. S is a fight (live) or shopState(run). Returns the main numbers (what your next hit gets now; in the shop, every always-on bonus),
    the extra if every fixed-value conditional bonus applied (powB, multB, hitB, critB) and, with withLines, the source lines of Power, Mult and Crit. */
 function statView(S,withLines){
  const P=S.P,R=S.ramp,live=!!(S.balls&&S.balls.length&&S.player&&S.player.team===0&&S.player.alive);
- const fist=live&&P.W.fist&&P.spd>0?Math.max(1,S.player.spd/P.spd):1,tgt=live?nearestEnemy(S):null,lines=withLines?[]:null;
+ const fist=P.W.fist&&P.W.spd>0?Math.max(1,(live?Math.max(P.spd,S.player.spd):P.spd)/P.W.spd):1,tgt=live?nearestEnemy(S):null,lines=withLines?[]:null;
  const pass=all=>{const x={p:P.pow+(R.pow||0),pinc:0,m:(P.mult+(R.mult||0)+(OVF_ON&&S.over?overflowMult(S):0))*fist,c:P.crit+(R.crit||0),live,tgt,all,lines:all?null:lines};
   fire(S,'showPow',x);fire(S,'showMult',x);fire(S,'showCrit',x);x.p*=1+x.pinc;return x};
  const a=pass(false),b=pass(true);
@@ -742,7 +742,8 @@ const RAR=DATA.rarities.map(r=>r.name),COST=DATA.rarities.map(r=>r.cost);
 const AUG={};
 for(const id of dkeys(DATA.augments)){const d=DATA.augments[id];
  if(!AUG_CODE[id])CORE_PROBLEMS.push('augments.'+id+' is in game-data.json but has no code in core.js (AUG_CODE). A new augment needs code as well as data.');
- AUG[id]=Object.assign({id,name:d.name,rar:Math.max(0,RAR.indexOf(d.rarity)),tags:d.tags||[],desc:tpl(d.text,d.values),v:d.values||{}},AUG_CODE[id]||{});if(SHOW_MULT[id])AUG[id].showMult=SHOW_MULT[id];if(SHOW_POW[id])AUG[id].showPow=SHOW_POW[id];if(SHOW_CRIT[id])AUG[id].showCrit=SHOW_CRIT[id]}
+ AUG[id]=Object.assign({id,name:d.name,rar:Math.max(0,RAR.indexOf(d.rarity)),tags:d.tags||[],desc:tpl(d.text,d.values),v:d.values||{}},AUG_CODE[id]||{});
+ if(d.weaponText){AUG[id].descW={};for(const w in d.weaponText)AUG[id].descW[w]=tpl(d.weaponText[w],d.values)}   /* card text while playing that weapon */if(SHOW_MULT[id])AUG[id].showMult=SHOW_MULT[id];if(SHOW_POW[id])AUG[id].showPow=SHOW_POW[id];if(SHOW_CRIT[id])AUG[id].showCrit=SHOW_CRIT[id]}
 
 const TUNE={},TUNE_IDS=['hp','pow','spd','spin','reach','armor','crit','regen','knock','impact','mini'];
 /* The eleven fixed ids, then any cap tune-ups (an entry with "cap": spd, spin, blades, volley or armor). */
@@ -896,11 +897,11 @@ function boostEff(o,st){const a=st?'pow':'power',I=o.inc,M=o.more;return o[a]*o.
 /* Sockets switched off this fight (The Null, The Reflection). S.off is a Set of owned augments; S.disabled is the first, for older code. */
 function isOff(S,a){return!!(S.off&&S.off.has(a))}
 /* Works the player's stats out again mid-fight (after a socket is switched off or back on). Keeps the HP share. */
-function refreshStats(S){const pl=S.player,f=pl.maxhp>0?pl.hp/pl.maxhp:1,P=calcPlayer(S.run,S);P.bst=P.bst||null;S.P=P;pl.maxhp=P.hp;pl.hp=Math.max(1,Math.min(P.hp,P.hp*f));pl.armor=P.armor;
+function refreshStats(S){const pl=S.player,f=pl.maxhp>0?pl.hp/pl.maxhp:1,P=calcPlayer(S.run,S);P.bst=P.bst||null;S.P=P;pl.maxhp=P.hp;pl.hp=Math.max(1,Math.min(P.hp,P.hp*f));pl.armor=P.armor+(S.ramp&&S.ramp.armor||0);
  if(!P.W.fist&&pl.ws.length!==P.blades){pl.ws=[];for(let i=0;i<P.blades;i++)pl.ws.push(mkW(P.W.type,0,P.reach,P.spin,Object.assign({every:P.W.fireEvery},wOpt(P.W,i,P.blades,.5))))}}
 function setOff(S,list){if(S.lock)return;S.off=new Set(list.filter(Boolean));S.disabled=[...S.off][0]||null;refreshStats(S)}
-function inc(o,k,x){o.inc[k]=(o.inc[k]||0)+x}
-function more(o,k,x){o.more[k]=(o.more[k]==null?1:o.more[k])*x}
+function inc(o,k,x){if(k==='kb'&&o.W&&o.W.fist)k='impact';o.inc[k]=(o.inc[k]||0)+x}   // Bare Fists: Knockback and Impact are one stat, so +% Knockback is +% Impact
+function more(o,k,x){if(k==='kb'&&o.W&&o.W.fist)k='impact';o.more[k]=(o.more[k]==null?1:o.more[k])*x}
 function applyLayers(o,map){for(const k in o.inc){const t=map?map[k]:k;if(typeof o[t]==='number')o[t]*=1+o.inc[k]}for(const k in o.more){const t=map?map[k]:k;if(typeof o[t]==='number')o[t]*=o.more[k]}}
 /* Tags. Every hit carries tags: what made it (src) plus the tags of the source whose hook caused it, and c.from, that source's id.
    Future effects can then say "+20% damage on bounce hits" without knowing every augment: hasTag(c,'bounce'). */
@@ -926,8 +927,10 @@ function calcPlayer(run,S){
  const P={W,hp:pr.baseHp+TUNE.hp.amount*t.hp+pr.hpPerBossBeaten*(run.grown||0),pow:W.pow+TUNE.pow.amount*t.pow,mult:1,spd:W.spd*(1+TUNE.spd.amount/100*t.spd),spin:W.spin*(1+TUNE.spin.amount/100*t.spin),reach:W.reach*(1+TUNE.reach.amount/100*t.reach),size:pr.radius*(1+(TUNE.size?TUNE.size.amount/100*(t.size||0):0)),armor:TUNE.armor.amount*t.armor,
   crit:pr.critChancePercent/100+TUNE.crit.amount/100*t.crit,critMult:pr.critMult,regen:TUNE.regen.amount*t.regen,blades:W.blades+(TUNE.blade&&!W.fist?TUNE.blade.amount*(t.blade||0):0),bounceX:1,rampX:1,projBounce:0,projExtra:0,poisonX:1,burnX:1,burnDecay:1,cat:null,kb:W.kb*(1+TUNE.knock.amount/100*(t.knock||0)),impact:(RULES.player.impact||0)+W.impact+TUNE.impact.amount*(t.impact||0),frozenX:1,rampAdd:{},burnGrow:0,domino:null,sweep:0,miniHpX:1,miniDmgX:1,miniArmor:0,miniRegen:0,hurtInv:0,miniSpd:0,miniKb:0,miniProc:0};
  P.inc={};P.more={};P.log={};
+ if(W.fist&&t.knock)P.inc.impact=TUNE.knock.amount/100*t.knock;   // Bare Fists: Counterweight adds +% Impact (Knockback is Impact there)
  fire(S||{run,disabled:null},'stats',P);   // trophies and other early sources first, then augments top to bottom
  applyLayers(P);
+ if(W.fist&&!(run.override&&run.override.kb!=null))P.kb=0;   // Bare Fists push with Impact only
  // admin overrides (Admin panel in ui.js): absolute values that replace the computed stat
  if(run.override)for(const k of Object.keys(run.override)){const v=run.override[k];if(typeof v==='number'&&isFinite(v)&&typeof P[k]==='number')P[k]=v}
  P.raw={spd:P.spd,spin:P.spin,blades:P.blades};   // before the caps, for overflow
@@ -948,7 +951,7 @@ function newFight(run,o){
  o=o||{};
  const S={run,rsrc:o.rsrc||run,t:0,balls:[],projs:[],fx:[],texts:[],snd:[],marks:[],hitCount:0,overtime:1,done:null,freeze:0,statusAcc:0,
   vis:!!(o.juice||o.preview),juice:!!o.juice,preview:!!o.preview,kills:0,dmg:0,bestHit:0,pulses:[],last:null,bounces:0,lastBounce:-9,gold:0,chill:1,disabled:null,boss:null,bossDef:null,
-  ramp:{pow:0,mult:0,spin:1,reach:0,arrows:0,hits:0,spd:0,crit:0,critOver:2},count:{},over:{spd:0,spin:0},src:null,cur:null,dmgBy:{},trig:{},hitStat:{},dynStat:{},hookHits:0,hitKey:null,hitOwner:null,miniBounce:0,miniTouch:0,miniHunt:0,miniHuntShare:0,ice:[],pockets:null,bossNote:'',hotWalls:null,off:null};
+  ramp:{pow:0,mult:0,spin:1,reach:0,arrows:0,hits:0,spd:0,crit:0,critOver:2,armor:0},count:{},over:{spd:0,spin:0},src:null,cur:null,dmgBy:{},trig:{},hitStat:{},dynStat:{},hookHits:0,hitKey:null,hitOwner:null,miniBounce:0,miniTouch:0,miniHunt:0,miniHuntShare:0,ice:[],pockets:null,bossNote:'',hotWalls:null,off:null};
  const T=run.tier,enc=run.enc;
  {const wk=(has(run,'weak')?1-TROPHY.weak.v.percent/100:1)*(has(run,'weakL')?1-TROPHY.weakL.v.percent/100:1),Z=tierScale(T);S.hs=Z.hs*wk;S.bhs=Z.bhs*wk*(T===1?(RULES.scaling.firstBossHpPercent||100)/100:1);S.ds=Z.ds}
  S.refHp=IMP?(IMP.minReferenceHp||0)*S.hs:0;S.hold=false;S.endlessFight=T>RULES.run.tiersToWin;
@@ -1098,7 +1101,7 @@ function playerHit(S,t,src,f,base,main){
  const c={target:t,src,power:(base!=null?base:P.pow+R.pow)*f,mult:P.mult+R.mult,crit:false,status:1,n:++S.hitCount,kill:false,dealt:0,tags,from:from?from.id:null,inc:{},more:{}};
  count(S,'hits');
  if(OVF_ON)c.mult+=overflowMult(S);
- if(src==='body'&&main)c.mult*=Math.max(1,pl.spd/P.spd);
+ if(src==='body'&&main)c.mult*=Math.max(1,Math.max(P.spd,pl.spd)/P.W.spd);   // Bare Fists: Speed above the weapon's base Speed (bought or ramped) raises body hits
  const hooks=!(src==='mini'&&S.hitOwner!=='miniyou'&&!P.miniProc)&&!(P.noOnHit&&!S.slam);   // Empty Hands: only its slams trigger On hit effects   // Minis' rams skip your On hit effects unless you own Pack Tactics (Mini-Yous always trigger them)
  if(hooks)fire(S,'preHit',c);
  const cc=P.crit+R.crit;
@@ -1130,7 +1133,8 @@ function playerHit(S,t,src,f,base,main){
 }
 function bounceEvent(S,b){
  S.lastBounce=S.t;const D=S.P.W.rampDef;
- for(let k=0;k<S.P.bounceX;k++){S.bounces++;count(S,'bounces');fire(S,'onBounce',b);if(D.speedPercentPerBounce&&(b.player||b.twin))S.ramp.spd=Math.min((D.maxSpeedBonusPercent||180)/100,S.ramp.spd+(D.speedPercentPerBounce+((S.P.rampAdd||{}).speedPercentPerBounce||0))/100*S.P.rampX)}
+ for(let k=0;k<S.P.bounceX;k++){S.bounces++;count(S,'bounces');fire(S,'onBounce',b);if(D.speedPercentPerBounce&&(b.player||b.twin))S.ramp.spd=Math.min((D.maxSpeedBonusPercent||180)/100,S.ramp.spd+(D.speedPercentPerBounce+((S.P.rampAdd||{}).speedPercentPerBounce||0))/100*S.P.rampX);
+  if(D.armorPerBounce&&b.player){const g=Math.min((D.maxArmorBonus||6)-(S.ramp.armor||0),(D.armorPerBounce+((S.P.rampAdd||{}).armorPerBounce||0))*S.P.rampX);if(g>0){S.ramp.armor=(S.ramp.armor||0)+g;b.armor+=g}}}   // Bare Fists: Armor per bounce too
  if(b.player&&S.boss&&S.boss.alive&&S.bossDef.code.onPlayerBounce)S.bossDef.code.onPlayerBounce(S,b,S.bossDef.v);
 }
 /* Geometry helpers. seg() gives a weapon's blade as a line [x1,y1,x2,y2]. */

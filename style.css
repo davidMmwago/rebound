@@ -483,3 +483,17 @@ html.pxui body.drag-active .bagbin.armed{background-color:transparent;background
 .bag-tag{transform:translateX(-50%) rotate(4deg)}
 @media (max-width:560px){.shop-h{flex-wrap:wrap;row-gap:8px;column-gap:6px}.shop-h .bagbin{margin-left:0}.shop-h .shop-btns{flex-basis:100%;justify-content:flex-end}}   /* phones: Lock and Reroll drop under the needle and the bag */
 .bagbin .bagpix{width:45px;height:48px;display:block;grid-area:1/1;image-rendering:pixelated}   /* the pixel sack */
+
+/* ---- 22 November 2026: shop subtitles and interest, stat boxes that keep their text, your-ball box ---- */
+.shop .interest{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;margin:0;font-size:var(--bfs,13.333px);color:var(--dim)}
+.shop .interest>b{font-family:var(--display);font-weight:400;font-size:calc(var(--dpx,32.68px)*.62);color:var(--gold);line-height:1}
+.shop .interest .next{color:var(--gold)}
+.shop-sub{margin:4px 0 -2px;font-family:var(--display);font-weight:400;font-size:calc(var(--dpx,32.68px)*.62);line-height:1;color:var(--dim);letter-spacing:.02em}
+.stats div{min-width:0;overflow:hidden}
+.stats dt,.stats dd{overflow:hidden;white-space:nowrap}   /* fitStats() in ui.js zooms a value down to fit; this is the backstop */
+.card.ballbox{margin-top:auto;display:flex;flex-direction:row;align-items:center;gap:12px;padding:6px 12px}
+.ballbox canvas{width:72px;height:72px;flex:none;image-rendering:pixelated}
+.ballbox div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.ballbox small{font-size:var(--bfs,13.333px);font-weight:700;text-transform:uppercase;color:var(--dim)}
+.ballbox b{font-family:var(--display);font-weight:400;font-size:calc(var(--dpx,32.68px)*.75);line-height:1.05;color:var(--gold)}
+.ballbox span{font-size:var(--bfs,13.333px);color:var(--chalk)}

@@ -66,6 +66,7 @@ function validateGameData(D){
  // augments
  for(const k of keys(D.augments)){const p='augments.'+k,o=D.augments[k];if(!isObj(o)){out.push(p+' must be an object');continue}
   str(o,'name',p);str(o,'text',p);
+  if('weaponText' in o){if(!isObj(o.weaponText))out.push(p+'.weaponText must be an object like { "fists": "..." }');else for(const w of keys(o.weaponText)){if(!(D.weapons&&isObj(D.weapons[w])))out.push(p+'.weaponText.'+w+' names a weapon that is not in "weapons"');if(!isStr(o.weaponText[w]))out.push(p+'.weaponText.'+w+' must be text in quotes');else holes(o.weaponText[w],o.values,p+'.weaponText.'+w)}}
   if(!rarNames.includes(o.rarity))out.push(p+'.rarity is '+show(o.rarity)+' but must be one of: '+rarNames.join(', '));
   if(!Array.isArray(o.tags))out.push(p+'.tags must be a list in [ ]');if('needs' in o&&o.needs!=='blade')out.push(p+'.needs can only be "blade"');
   if(!isObj(o.values))out.push(p+'.values must be an object in { } (use {} if it has no numbers)');else{for(const f of keys(o.values))num(o.values,f,p+'.values');holes(o.text,o.values,p+'.text')}}

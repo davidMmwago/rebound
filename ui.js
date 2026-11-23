@@ -221,6 +221,13 @@ const previewSeed=run=>({rs:run.rs^0x5bd1e995});
 /* Colours keywords in card text (Power, Mult, Poison...) and money, the way item cards in most games do.
    Words and colours come from theme.keywordColors; hover hints (data-tip, shown by the hint bubble code) from the keywords glossary. Turn off with text.colorKeywords = false. */
 const KW=TH.keywordColors||{},KDEF=DATA.keywords||{};
+/* Weapon terms (text.weaponTerms): a weapon can call a stat by another name, for clarity. Bow: Spin reads "Attack Speed" and Reach "Projectile Speed";
+   Bare Fists: Knockback reads "Impact" (one stat there). Display only: card text, tune-ups, stat boxes and hints. terms(s, weapon) swaps whole words. */
+const WTERMS=TX.weaponTerms||{},SN0=Object.assign({},TX.statNames);
+const termRe={};for(const w in WTERMS){const ks=Object.keys(WTERMS[w]).filter(k=>k[0]!=='_');if(ks.length)termRe[w]=new RegExp('\\b('+ks.map(k=>k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|')+')\\b','g')}
+function terms(s,w){if(w==null)w=G.run&&G.run.weapon;const re=w&&termRe[w];return re&&s!=null?String(s).replace(re,m=>WTERMS[w][m]):s}
+function applyTerms(){const o={};for(const k in SN0)o[k]=terms(SN0[k]);TX.statNames=o}   // stat box labels follow the weapon you play
+const augDesc=d=>{const w=G.run&&G.run.weapon;return d.descW&&w&&d.descW[w]||d.desc};   // weaponText: the card text for your weapon
 const kwWords=Object.keys(KW).filter(k=>k!=='money'&&k[0]!=='_').map(k=>k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));
 const kwRe=kwWords.length?new RegExp('((?:[+×-]\\s?)?\\d[\\d.]*%?\\s)?\\b('+kwWords.join('|')+')(s?)\\b|[+−-]?\\$\\d+(?:\\.\\d+)?','g'):null;
 function kwRich(s){
@@ -232,11 +239,11 @@ function kwRich(s){
   return'<b class="kw" style="color:'+KW[word]+'"'+(def?' data-tip="'+def+'"':'')+'>'+m+'</b>'})
 }
 /* Trigger words (On hit:, On bounce:, Fight start:, Every 3 hits:...) and the word "tag" get a dotted underline and a hint from DATA.eventHints. */
-const EVH=DATA.eventHints||{},evKeys=Object.keys(EVH).filter(k=>k[0]!=='_'&&k!=='Every'&&k!=='tag'),reEsc=x=>x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
-const evRe=new RegExp([evKeys.length?'\\b(?:'+evKeys.map(reEsc).join('|')+')(?=:)':'',EVH.Every?'\\bEvery [^:.<]{1,24}(?=:)':'',EVH.tag?'\\btags?\\b':''].filter(Boolean).join('|')||'(?!)','g');
-const evTip=m=>/^Every /.test(m)?EVH.Every:/^tags?$/.test(m)?EVH.tag:EVH[m]||'';
+const EVH=DATA.eventHints||{},evKeys=Object.keys(EVH).filter(k=>k[0]!=='_'&&k!=='Every'&&k!=='tag'&&k!=='event'),reEsc=x=>x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+const evRe=new RegExp([evKeys.length?'\\b(?:'+evKeys.map(reEsc).join('|')+')(?=:)':'',EVH.Every?'\\bEvery [^:.<]{1,24}(?=:)':'',EVH.tag?'\\btags?\\b':'',EVH.event?'\\bevents?\\b':''].filter(Boolean).join('|')||'(?!)','g');
+const evTip=m=>/^Every /.test(m)?EVH.Every:/^tags?$/.test(m)?EVH.tag:/^events?$/.test(m)?EVH.event:EVH[m]||'';
 function rich(s){
- s=String(s);let out='',last=0,m;evRe.lastIndex=0;
+ s=String(terms(s));let out='',last=0,m;evRe.lastIndex=0;
  while((m=evRe.exec(s))){out+=kwRich(s.slice(last,m.index))+'<span class="hint" data-tip="'+esc(evTip(m[0]))+'">'+m[0]+'</span>';last=m.index+m[0].length}
  return out+kwRich(s.slice(last));
 }
@@ -366,12 +373,39 @@ function augList(run,mode){
  if(vo.length)h+=`<h3 class="void-h">${TX.voidTitle||'Void'} <span>${TX.voidHint||''}</span></h3><ol class="augs voids">${vo.map((id,k)=>augCard({id,kind:'owned',i:'v'+k,tag:'li',cls:' void',
   notes:(()=>{const d=AUG[id],st=srcState(run,'void:'+id);return d.info?`<em>${d.info(st,d.v)}</em>`:''})()})).join('')}</ol>`;
  const qd=Object.keys(run.questsDone||{}).filter(id=>AUG[id]&&!run.augs.some(x=>x.id===id));   // finished quests you sold: their reward stays
- if(tr.length||qd.length)h+=`<div class="trophies">${tr.map(id=>`<span data-tip="${esc(TROPHY[id].desc)}">${icon('trophies',id)}${TROPHY[id].name}</span>`).join('')}${qd.map(id=>`<span class="quest-kept" data-tip="${esc(AUG[id].desc)}">${tpl(TX.questKept||'{name}: done',{name:AUG[id].name})}</span>`).join('')}</div>`;
+ if(tr.length||qd.length)h+=`<div class="trophies">${tr.map(id=>`<span data-tip="${esc(TROPHY[id].desc)}">${icon('trophies',id)}${TROPHY[id].name}</span>`).join('')}${qd.map(id=>`<span class="quest-kept" data-tip="${esc(terms(augDesc(AUG[id])))}">${tpl(TX.questKept||'{name}: done',{name:AUG[id].name})}</span>`).join('')}</div>`;
  return h+'</section>';
 }
 /* Power x Mult on one row and Last hit under it, below the ball stats on the left (filled by liveDom during a fight). */
 function readoutHtml(){const S=G.S,L=G.phase==='fight'&&S&&!S.preview&&S.last;
  return `<div class="readout${G.phase==='fight'?'':' idle'}" id="readout" aria-live="off"><div class="ro pw"><small>${TX.readoutPower}</small><b id="roP">${L?num(L.p):'–'}</b></div><i>×</i><div class="ro ml"><small>${TX.readoutMult}</small><b id="roM">${L?'×'+num(L.m):'–'}</b></div><div class="ro dm"><small>${TX.readoutLast}</small><b id="roD">${L?fmt(L.d)+(L.c?'!':''):'–'}</b></div></div>`}
+/* Your ball between fights (shop, trophy pick, payout): the ball as it looks in the arena, its weapon, and where the run is, so a run picked up
+   again later is recognised at a glance. Bottom of the left column. The picture is drawn by paintBall() after each render. */
+const BETWEEN=new Set(['prep','trophy','payout','victory']);
+function ballBox(run){if(!run||!BETWEEN.has(G.phase))return'';const W=WEAPONS[run.weapon];
+ return `<section class="card ballbox"><canvas id="ballcv" width="36" height="36" aria-hidden="true"></canvas><div><small>${TX.yourBall}</small><b>${W.name}${!W.fist&&W.blades>1?' ×'+W.blades:''}</b><span>${tpl(TX.ballBoxNote||'Tier {tier} · {stage}',{tier:run.tier,stage:stageName(run.stage)})}</span></div></section>`}
+function paintBall(retry){
+ const c=$('#ballcv');if(!c||!G.run)return;const g=c.getContext('2d'),W=WEAPONS[G.run.weapon],n=c.width;
+ g.clearRect(0,0,n,n);g.imageSmoothingEnabled=false;
+ const fist=W.fist,x=Math.round(n*(fist?.5:.36)),y=Math.round(n*(fist?.5:.6)),r=Math.round(n*(fist?.3:.24)),C=shades(TH.balls.player),L={x:-.55,y:-.6};
+ g.save();g.beginPath();g.arc(x,y,r,0,TAU);g.clip();g.fillStyle=C.dark;g.fillRect(x-r,y-r,r*2,r*2);
+ g.fillStyle=C.mid;g.beginPath();g.arc(x+L.x*r*.16,y+L.y*r*.16,r*.96,0,TAU);g.fill();
+ g.fillStyle=C.base;g.beginPath();g.arc(x+L.x*r*.3,y+L.y*r*.3,r*.76,0,TAU);g.fill();
+ g.fillStyle=C.lit;g.beginPath();g.arc(x+L.x*r*.45,y+L.y*r*.45,r*.2,0,TAU);g.fill();g.restore();
+ g.beginPath();g.arc(x,y,r-.75,0,TAU);g.lineWidth=1.5;g.strokeStyle=TH.arena.playerOutline||INK;g.stroke();
+ if(fist||!W.type)return;
+ const im=IMG['weapon.'+W.type],k=Math.max(1,Math.min(2,W.blades||1));
+ if(!im){if(!retry)setTimeout(()=>paintBall(true),400);return}
+ for(let i=0;i<k;i++){g.save();g.translate(x,y);g.rotate(-.75+i*.6-(k-1)*.3);
+  if(W.type==='bow'){const h=r*1.7,wd=h*im.width/im.height;g.drawImage(im,r+3-wd/2,-h/2,wd,h)}
+  else if(W.type==='shield'){const h=r*1.4,wd=h*im.width/im.height;g.drawImage(im,r+3-wd/2,-h/2,wd,h)}
+  else{const len=Math.min(n*.62,r*.6+(W.reach||30)*.4),h=len*im.height/im.width;g.drawImage(im,r-2,-h/2,len,h)}
+  g.restore()}
+}
+/* Stat boxes keep their text inside: a value too wide for its box (a long number, a cap, a change since the fight began) is zoomed down to fit. */
+function fitStats(root){for(const el of (root||document).querySelectorAll('.stats dd,.stats dt')){
+ const z=el.style.zoom;el.style.zoom='';const w=el.clientWidth,need=el.scrollWidth;if(!w){el.style.zoom=z;continue}
+ el.style.zoom=need>w+.5?Math.max(.45,(w-1)/need).toFixed(3):''}}   // measured at full size each time, then zoomed just enough
 /* A stat's cap, shown after its value ("/760", or "no cap" after a cap Legendary). */
 function capTxt(run,k){const u=uncapped(run,k),c=capOf(run,k);if(k==='armor')return `<i class="cap">${u?(TX.armorNoCap||'no max'):tpl(TX.armorCap||'max {cap}%',{cap:c})}</i>`;   // Armor is a flat number; its cap is a share of a hit, so it reads "max 70%", not "/70%"
  return `<i class="cap">${u?(TX.noCap||'no cap'):'/'+c}</i>`}   // no hint (owner's call)
@@ -401,7 +435,7 @@ function statTips(run,S,V,live){
  add('spd',W.name,num(W.spd));tune('spd','spd',a=>sg(a,'%'));
  if(!W.fist){add('spin',W.name,num(W.spin));tune('spin','spin',a=>sg(a,'%'));add('reach',W.name,num(W.reach));tune('reach','reach',a=>sg(a,'%'));add('blades',W.name,num(W.blades));tune('blade','blades',a=>sg(a))}
  tune('armor','armor',a=>sg(a));tune('regen','regen',a=>sg(a,'/s'));
- if(W.kb)add('kb',W.name,num(W.kb));tune('knock','kb',a=>sg(a,'%'));
+ if(W.kb)add('kb',W.name,num(W.kb));tune('knock',W.fist?'impact':'kb',a=>sg(a,'%'));   // Bare Fists: Counterweight raises Impact
  if(W.impact||pr.impact)add('impact',W.name,num(W.impact+(pr.impact||0)));tune('impact','impact',a=>sg(a));
  if(W.type==='bow'||P.projExtra>0)add('volley',TX.baseLabel||'Base','1');
  const MAP={projExtra:'volley'},FR={crit:1};
@@ -413,7 +447,7 @@ function statTips(run,S,V,live){
    const g=k==='spd'||k==='crit'?pc(q.tot):sg(q.tot,k==='regen'?'/s':'');add(k,nm(id),g+' '+(TX.gainedFight||'this fight'))}
   const ramp=(k,v,f)=>{const r=v-(tot[k]||0);if(Math.abs(r)>1e-6)add(k,TX.rampLabel||'Ramp',f(r))};
   ramp('pow',R.pow||0,v=>sg(v));ramp('mult',R.mult||0,v=>sg(v));ramp('crit',R.crit||0,pc);ramp('spd',R.spd||0,pc);ramp('reach',R.reach||0,v=>sg(v));
-  if(R.spin>1)add('spin',TX.rampLabel||'Ramp',pc(R.spin-1));if(S.chill<1)add('spd',TX.chilledLabel||'Chilled','×'+num(S.chill))}
+  if(R.spin>1)add('spin',TX.rampLabel||'Ramp',pc(R.spin-1));if(R.armor>0)add('armor',TX.rampLabel||'Ramp',sg(R.armor));if(S.chill<1)add('spd',TX.chilledLabel||'Chilled','×'+num(S.chill))}
  if(V.fist>1)add('mult',W.name,'×'+num(V.fist)+' '+(TX.fistSpeedNote||'(Speed above base, body hits)'));
  for(const l of V.lines||[])add(l.stat,l.key&&l.id&&l.key!==l.id?nm(l.key)+' ('+nm(l.id)+')':nm(l.key),l.txt,l.cond);
  const capL=(k,c)=>{if(P.over&&P.over[c]>0)add(k,TX.capLabel||'Cap',tpl(TX.cappedAt||'capped at {cap} ({over} over)',{cap:capOf(run,c),over:num(P.over[c])}))};capL('spd','spd');capL('spin','spin');capL('blades','blades');
@@ -462,19 +496,20 @@ function nextCard(run,mode){
 function lockBtn(sh){const k=!!sh.kept,l=!!sh.locked;return `<button class="lock${l?' on':''}" data-act="lock" aria-pressed="${l}" ${k?'disabled':''} data-tip="${esc(k?(TX.lockKeptTip||''):(TX.lockTip||''))}">${k?(TX.lockKept||'Kept'):l?(TX.lockOn||'Locked'):(TX.lockOff||'Lock')}</button>`}
 function shopCard(run){
  const sh=run.shop,full=run.augs.length>=run.slots,E=RULES.economy,bagOk=(run.bag||[]).length<bagSize(run)&&!(run.bag||[]).some(x=>x.aug);
- let h=`<section class="card shop"><div class="shop-h"><h3>${TX.shopTitle} <b class="money">$${run.gold}</b>${sh.free?`<em class="free">${TX.shopFree||'Free!'}</em>`:''}</h3>${run.augs.length?sellBin():''}${bagBin()}<span class="shop-btns">${lockBtn(sh)}<button class="reroll" data-act="reroll" ${run.gold<sh.reroll?'disabled':''}>${TX.reroll} <b>$${sh.reroll}</b></button></span></div><div class="offers">`;   // reroll in the top right corner
+ let h=`<section class="card shop"><div class="shop-h"><h3>${TX.shopTitle} <b class="money">$${run.gold}</b>${sh.free?`<em class="free">${TX.shopFree||'Free!'}</em>`:''}</h3>${run.augs.length?sellBin():''}${bagBin()}<span class="shop-btns">${lockBtn(sh)}<button class="reroll" data-act="reroll" ${run.gold<sh.reroll?'disabled':''}>${TX.reroll} <b>$${sh.reroll}</b></button></span></div>`;
+ {const int=Math.min(run.intCap,Math.floor(run.gold/E.interestPerGold));   // interest, under the header: its max and what the next payout adds
+  h+=`<p class="interest"><b class="hint" data-tip="${esc(t('shopInterestTip',{per:E.interestPerGold}))}">${TX.shopInterest}</b><span>${t('shopInterestMax',{cap:run.intCap})}</span><span class="next">${t('shopInterestNext',{now:int})}</span></p>`}
+ h+=`<h4 class="shop-sub">${TX.shopAugments||'Augments'}</h4><div class="offers">`;   // reroll in the top right corner
  sh.offers.forEach((o,i)=>{const d=AUG[o.id];if(!d)return;const c=augCost(run,o.id);
   h+=augCard({id:o.id,kind:'offer',i,tag:'div',cls:o.sold?' sold':'',attrs:o.sold?'':` data-offer="${i}"`,
    foot:`<button class="buy" data-act="buy" data-i="${i}" ${o.sold||full||run.gold<c?'disabled':''}>${o.sold?`<small>${TX.sold}</small>`:full?`<small>${TX.noSocket}</small>`:`<small>${TX.buy}</small><b>$${c}</b>`}</button>`})});   // drag the card onto the bag in the header to buy it into the item bag
- h+='</div><div class="tunes">';
+ h+=`</div><h4 class="shop-sub">${TX.shopAccessories||'Accessories'}</h4><div class="tunes">`;
  sh.tunes.forEach((tu,i)=>{const d=TUNE[tu.k],c=tuneCost(run,tu.k);
   h+=`<div class="tune${tu.sold?' sold':''}${d.cap?' cap':''}" data-tilt="flat"${tuneStyle(tu.k)}><i class="tu-fx" aria-hidden="true"></i>${icon('tuneUps',tu.k)}<div><b>${d.name}</b><span>${tuneText(tu.k)}${TX.tuneUpSuffix}</span></div><button class="buy" data-act="tune" data-i="${i}" ${tu.sold||run.gold<c?'disabled':''}>${tu.sold?TX.sold:'$'+c}</button></div>`});
  h+='</div>';
  if(sh.items&&sh.items.length){const full=(run.bag||[]).length>=bagSize(run);h+=`<div class="tunes items">`;
   sh.items.forEach((o,i)=>{const d=ITEM[o.id];if(!d)return;h+=`<div class="tune${o.sold?' sold':''}" data-tilt="flat"><i class="tu-fx" aria-hidden="true"></i>${icon('items',o.id)}<div><b>${d.name}<em class="ctag" data-tip="${esc(TX.consumableTip||'')}">${TX.consumableTag||'Consumable'}</em></b><span${itemTip(run,o.id)?` data-tip="${esc(itemTip(run,o.id))}"`:''}>${rich(d.desc)}</span></div><button class="buy" data-act="item" data-i="${i}" ${o.sold||full||run.gold<itemCost(run,o.id)?'disabled':''}>${o.sold?TX.sold:full?(TX.bagFull||'Bag full'):'$'+itemCost(run,o.id)}</button></div>`});h+='</div>'}
- const int=Math.min(run.intCap,Math.floor(run.gold/E.interestPerGold));
- h+=`<div class="shop-f"><span class="interest">${t('shopInterest',{per:E.interestPerGold,cap:run.intCap,now:int})}</span></div></section>`;
- return h;
+ return h+'</section>';
 }
 /* Item hints for your current weapon (shop and bag): Ramp Oil shows your Ramp with it, Twin Kit how many weapons you would carry. */
 function itemTip(run,id){const d=ITEM[id];if(!d||!run)return'';const W=WEAPONS[run.weapon];
@@ -484,7 +519,7 @@ function itemTip(run,id){const d=ITEM[id];if(!d||!run)return'';const W=WEAPONS[r
 /* Tune-up text: the stat word gets its colour and a hover hint. Glossary keywords (Power, Crit...) already get both from rich(); the rest (Max HP,
    Speed, Spin, HP/s, the cap tune-ups' "max ..." words) use the tune-up's own "stat", "color" and "tip" in the data. */
 function tuneText(k){
- const d=DATA.tuneUps[k]||{},s=TUNE[k].desc,st=d.stat;
+ const d=DATA.tuneUps[k]||{},s=terms(TUNE[k].desc),st=terms(d.stat);
  if(!st||KW[st])return rich(s);
  const m=new RegExp('((?:[+×-]\\s?)?\\d[\\d.]*%?\\s)?'+st.replace(/[.*+?^${}()|[\]\\/]/g,'\\$&')).exec(s);
  if(!m)return rich(s);
@@ -500,7 +535,7 @@ function titlePanel(){
  if(G.assetErrors.length)h+=`<section class="card warn"><h3>Some files did not load</h3><p>The game is using its built-in look for these. Check the paths in game-data.json:</p><ul>${G.assetErrors.map(s=>`<li>${s}</li>`).join('')}</ul></section>`;
  h+=`<section class="card"><h3>${TX.pickWeapon} <span>${TX.pickWeaponHint}</span></h3><div class="weapons">`;
  for(const k of Object.keys(WEAPONS)){const w=WEAPONS[k];
-  h+=`<button class="weapon" data-act="weapon" data-w="${k}">${icon('weapons',k)}<b>${w.name}</b><span class="wstat">${TX.statNames.power} ${w.pow}${w.fist?'':' · '+TX.statNames.spin+' '+w.spin}${w.kb?' · '+(TX.statNames.knock||'Knockback')+' '+w.kb:''}${w.impact?' · '+(TX.statNames.impact||'Impact')+' '+w.impact:''}</span><span>${w.blurb}</span><span class="wramp">${TX.rampLabel}: ${w.ramp}</span></button>`}
+  h+=`<button class="weapon" data-act="weapon" data-w="${k}">${icon('weapons',k)}<b>${w.name}</b><span class="wstat">${TX.statNames.power} ${w.pow}${w.fist?'':' · '+terms(TX.statNames.spin,k)+' '+w.spin}${w.kb?' · '+(TX.statNames.knock||'Knockback')+' '+w.kb:''}${w.impact?' · '+(TX.statNames.impact||'Impact')+' '+w.impact:''}</span><span>${w.blurb}</span><span class="wramp">${TX.rampLabel}: ${w.ramp}</span></button>`}
  h+=`</div></section>`;
  return h;
 }
@@ -620,17 +655,17 @@ function runStats(run,S){
 /* Rebuilds the side panel, header chips and overlay for the current phase. Call after any state change. */
 function render(){
  const run=G.run,keep=side.scrollTop,keepL=left.scrollTop,keepV=shopview.scrollTop,ph=G.phase;
- document.body.dataset.phase=ph;
+ document.body.dataset.phase=ph;applyTerms();
  let L='',R='';
  if(ph==='title'){L=titleLeft();R=titlePanel()}
- else if(ph==='prep'){L=statBlock(run)+readoutHtml();R=nextCard(run,'prep')+adminCard(run)+augList(run,'prep')}
- else if(ph==='trophy'){L=statBlock(run)+readoutHtml();R=nextCard(run,'x')+augList(run,'x')}
- else{L=fightBall(run)+readoutHtml();R=fightPanel(run)}
+ else if(ph==='prep'){L=statBlock(run)+readoutHtml()+ballBox(run);R=nextCard(run,'prep')+adminCard(run)+augList(run,'prep')}
+ else if(ph==='trophy'){L=statBlock(run)+readoutHtml()+ballBox(run);R=nextCard(run,'x')+augList(run,'x')}
+ else{L=fightBall(run)+readoutHtml()+ballBox(run);R=fightPanel(run)}
  left.innerHTML=L;side.innerHTML=R;
  /* Shop phase: the shop and the warm-up share the arena box, switched with the tabs above it (G.view); the shop comes first. */
  const prep=ph==='prep';viewtabs.hidden=!prep;shopview.innerHTML=prep?shopCard(run):'';shopview.hidden=!prep||G.view==='arena';
  if(prep)viewtabs.innerHTML=[['shop',TX.viewShop||'Shop'],['arena',TX.viewArena||'Warm-up']].map(([v,l])=>`<button data-act="view" data-v="${v}" aria-pressed="${(G.view==='arena'?'arena':'shop')===v}">${l}</button>`).join('');
- side.scrollTop=keep;left.scrollTop=keepL;shopview.scrollTop=keepV;fit();
+ side.scrollTop=keep;left.scrollTop=keepL;shopview.scrollTop=keepV;fit();paintBall();fitStats(left);
  renderChips();renderCtl();renderOverlay();syncMusic();fixTips();
 }
 
@@ -663,7 +698,7 @@ function augCard(o){
   <div class="ac-art"${x?` data-tip="${x}"`:''}><i class="ac-glyph" aria-hidden="true">${esc(d.name.charAt(0))}</i>${icon('augments',o.id)}${o.badge||''}</div>
   <div class="ac-plate">${o.lead||''}<div class="ac-body">
    <div class="aug-h"><b class="ac-name">${d.name}</b>${owned?`<span class="live" id="lv${o.i}"></span>`:''}</div>
-   <p class="ac-text ac-clip"${x?` data-tip-extra="${x}"`:''}>${rich(d.desc)}</p>
+   <p class="ac-text ac-clip"${x?` data-tip-extra="${x}"`:''}>${rich(augDesc(d))}</p>
    <div class="tags ac-clip"><span class="tg" data-tip="${esc(TX.tagTip||'')}">${rn} · ${d.tags.join(' · ')}</span>${o.notes||''}</div>
   </div>${o.foot||''}</div></${o.tag}>`;
 }
@@ -696,8 +731,13 @@ function showTip(el){
  const txt=el.getAttribute('data-tip');if(!txt||!tipEl){hideTip();return}
  tipEl.textContent=txt;tipEl.hidden=false;tipOn=el;
  const r=el.getBoundingClientRect(),w=tipEl.offsetWidth,h=tipEl.offsetHeight;
- let y=r.top-h-8;if(y<6)y=r.bottom+8;
- tipEl.style.left=clamp(r.left+r.width/2-w/2,6,Math.max(6,window.innerWidth-w-6))+'px';tipEl.style.top=y+'px';
+ /* Boxes in the left column: the hint goes beside the column, so it never covers another box. With no room beside it (phones), it goes above or
+    below the whole stat grid instead. Everything else: above the element, or below when there is no room. */
+ const box=el.closest('#left .stats>div,#left .ro,#left .hpbar,#left .ballbox'),col=box&&left.getBoundingClientRect(),vw=window.innerWidth,vh=window.innerHeight;
+ if(box&&col.right+8+w<=vw-6&&col.width<vw*.6){tipEl.style.left=(col.right+8)+'px';tipEl.style.top=clamp(r.top+r.height/2-h/2,6,Math.max(6,vh-h-6))+'px';return}
+ const a=box?(el.closest('.stats,.readout')||box).getBoundingClientRect():r;
+ let y=a.top-h-8;if(y<6)y=a.bottom+8;
+ tipEl.style.left=clamp(r.left+r.width/2-w/2,6,Math.max(6,vw-w-6))+'px';tipEl.style.top=y+'px';
 }
 document.addEventListener('pointerover',e=>{if((drag&&drag.on)||G.sellArm){hideTip();return}const el=e.target.closest?e.target.closest('[data-tip]'):null;if(el){if(el!==tipOn)showTip(el)}else hideTip()});
 document.addEventListener('pointerdown',e=>{if(!(e.target.closest&&e.target.closest('[data-tip]')))hideTip()});
@@ -918,6 +958,7 @@ function liveStats(S){
    const prev=B.last[i];if(prev!=null&&Math.abs(v-prev)>1e-6&&!reduce){el.classList.remove('tick-up','tick-down');void el.offsetWidth;el.classList.add(v>prev?'tick-up':'tick-down')}}
   if(l[5]){const em=el.querySelector('.cb'),c=VW[l[5]]>1e-6?'(+'+num(VW[l[5]])+')':'';if(em&&em.textContent!==c)em.textContent=c}
   B.last[i]=v});
+ if(B.n%6===0)fitStats(left);   // numbers grow during a fight: keep them inside their boxes
 }
 /* Admin panel: test tools for the owner, shown when the Admin button is on. Players never see it, so its labels are plain English in code.
    Each row: [stat key on P, label, multiplier between what is typed and what is stored]. An override replaces the computed stat (see calcPlayer in core.js). */
@@ -1350,7 +1391,7 @@ function liveDom(){
  const run=G.run,p=S.player,hf=$('#hpfill');
  if(G.admin){const n=$('#adm-note');if(n){const s=impactNote();if(n.textContent!==s)n.textContent=s}}
  if(hf){liveStats(S);hf.style.width=clamp(p.hp/p.maxhp*100,0,100)+'%';$('#hptxt').textContent=fmt(Math.max(0,p.hp))+' / '+fmt(p.maxhp);
-  const R=S.ramp,N=TX.statNames,bits=[];if(R.pow)bits.push('+'+num(R.pow)+' '+N.power);if(R.mult)bits.push('+'+num(R.mult)+' '+N.mult);if(R.spin>1)bits.push('+'+Math.round((R.spin-1)*100)+'% '+N.spin);if(R.reach)bits.push('+'+Math.round(R.reach)+' '+N.reach);if(R.arrows>=1)bits.push('+'+Math.floor(R.arrows)+' '+TX.arrows);if(R.spd>0)bits.push('+'+Math.round(R.spd*100)+'% '+N.speed);if(R.crit>0)bits.push('+'+Math.round(R.crit*100)+'% '+N.crit);
+  const R=S.ramp,N=TX.statNames,bits=[];if(R.pow)bits.push('+'+num(R.pow)+' '+N.power);if(R.mult)bits.push('+'+num(R.mult)+' '+N.mult);if(R.spin>1)bits.push('+'+Math.round((R.spin-1)*100)+'% '+N.spin);if(R.reach)bits.push('+'+Math.round(R.reach)+' '+N.reach);if(R.arrows>=1)bits.push('+'+Math.floor(R.arrows)+' '+TX.arrows);if(R.spd>0)bits.push('+'+Math.round(R.spd*100)+'% '+N.speed);if(R.crit>0)bits.push('+'+Math.round(R.crit*100)+'% '+N.crit);if(R.armor>0)bits.push('+'+num(R.armor)+' '+N.armor);
   $('#rampline').innerHTML='<b>'+TX.rampLabel+'</b> '+(bits.length?rich(bits.join(', ')):TX.rampNothing)+(S.chill<1?' · '+t('chilled',{percent:Math.round(S.chill*100)}):'')}
  {const ev=$('#evtrack');if(ev){const C=S.count||{},v={hits:C.hits||0,bounces:C.bounces||0,crits:C.crits||0,collisions:(C.collisions||0)+(C.enemyCollisions||0),kills:C.kills||0},top=Math.max(...Object.values(v));
   for(const sp of ev.querySelectorAll('[data-ev]')){const k=sp.dataset.ev,em=sp.querySelector('em');if(em.textContent!==''+v[k])em.textContent=v[k];sp.classList.toggle('top',v[k]===top&&top>0)}}}   // event counts for Singularity, Eight-Ball Rack, Kinetic Battery

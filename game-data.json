@@ -8,8 +8,7 @@
     "You can delete a whole augment, enemy or boss to remove it from the game. Adding a new enemy or boss works from this file alone. Adding a new augment or trophy also needs code.",
     "Keys that start with an underscore are notes for humans and are ignored by the game."
   ],
-  "version": 45,
-  "build": "202611201845",
+  "version": 46,
 
   "rules": {
     "_note": "Distances are in arena units (the arena is 'arena.size' units wide). Speeds are units per second. Spin is radians per second (6.28 is one full turn a second).",
@@ -165,20 +164,21 @@
       "rampText": "+{mult} Mult per hit", "ramp": { "mult": 0.15 }
     },
     "bow": {
-      "name": "Bow", "blurb": "Ranged, auto-aims. Spin: fire rate. Reach: arrow speed.",
+      "name": "Bow", "blurb": "Ranged, auto-aims.",
       "type": "bow", "power": 7, "reach": 20, "spin": 3, "speed": 185, "blades": 1, "fireEvery": 1.1, "knockback": 120,
       "rampText": "+1 arrow per {hitsPerArrow} hits", "ramp": { "hitsPerArrow": 4 }
     },
     "fists": {
       "name": "Bare Fists", "blurb": "Body hits scale with Speed.",
-      "fists": true, "power": 9, "reach": 0, "spin": 0, "speed": 240, "blades": 0, "impact": 180, "knockback": 180,
-      "rampText": "+{speedPercentPerBounce}% Speed per bounce",
-      "ramp": { "speedPercentPerBounce": 3, "maxSpeedBonusPercent": 180 }
+      "fists": true, "power": 9, "reach": 0, "spin": 0, "speed": 240, "blades": 0, "impact": 360, "knockback": 0,
+      "_note": "Knockback and Impact are one stat on Bare Fists: impact is the old 180 Impact + 180 Knockback, and anything that gives Knockback gives the same amount of Impact instead. Body hits get ×(Speed / speed) when your Speed is above this base, so bought Speed raises damage too. The ramp also adds armorPerBounce Armor per bounce, up to maxArmorBonus.",
+      "rampText": "+{speedPercentPerBounce}% Speed and +{armorPerBounce} Armor per bounce (max +{maxArmorBonus} Armor)",
+      "ramp": { "speedPercentPerBounce": 3, "armorPerBounce": 0.1, "maxArmorBonus": 5, "maxSpeedBonusPercent": 180 }
     }
   },
 
   "augments": {
-    "_note": "rarity must match a name in 'rarities'. tags are labels shown on the card and used for nothing else. 'values' are the numbers the augment's code reads. needs: \"blade\" means the shop never offers it to Bare Fists (no blade: Spin, Reach and Knockback do nothing).",
+    "_note": "rarity must match a name in 'rarities'. tags are labels shown on the card and used for nothing else. 'values' are the numbers the augment's code reads. needs: \"blade\" means the shop never offers it to Bare Fists (no blade: Spin and Reach do nothing; Knockback counts as Impact there). weaponText: { \"<weapon id>\": \"...\" } replaces the card text while playing that weapon (same values).",
 
     "rubber": { "name": "Rubber Core", "rarity": "Common", "tags": ["bounce"],
       "text": "On bounce: next hit +{power} Power. Stacks to {max}.",
@@ -329,7 +329,7 @@
 
     "packquest": { "name": "Pack Training", "rarity": "Rare", "tags": ["swarm", "contact"],
       "_note": "Counts Minis spawned while you own it (Mini-Yous and Hatchlings count, Afterimage clones do not). knockPercent: share of your Knockback each Mini ram uses.",
-      "text": "Quest: spawn {need} Minis. Reward: Minis get your Speed and Knockback (Fists: Impact). Kept if sold.",
+      "text": "Quest: spawn {need} Minis. Reward: Minis get your Speed and Knockback. Kept if sold.",
       "values": { "need": 10, "knockPercent": 100 } },
     "afterimage": { "name": "Afterimage", "rarity": "Rare", "tags": ["swarm"],
       "text": "Every {interval}s: each Mini makes a clone for {seconds}s. Clones count as Minis. Max {maxClones}.",
@@ -417,6 +417,7 @@
     "sweetspot": { "name": "Sweet Spot", "rarity": "Uncommon", "tags": ["blade", "reach"], "needs": "blade",
       "_note": "reach: how far from your ball (in the same units as the Reach stat) a weapon hit must land.",
       "text": "Weapon hits {reach}+ Reach away: ×{mult} Mult. Arrows: after flying {arrowRange}.",
+      "weaponText": { "bow": "Arrows that fly {arrowRange}+ before hitting: ×{mult} Mult." },
       "values": { "reach": 35, "mult": 1.6, "arrowRange": 150 } },
     "sweep": { "name": "Sweep", "rarity": "Rare", "tags": ["blade", "reach"], "needs": "blade",
       "text": "Your blade hits every enemy it touches, not just the first.",
@@ -495,6 +496,7 @@
       "values": { "window": 1, "mult": 0.6 } },
     "wrecking": { "name": "Wrecking Ball", "rarity": "Rare", "tags": ["contact", "body"],
       "text": "Per {hpPer} Max HP: +{percent}% Knockback, +{impact} Impact. Counts augments above.",
+      "weaponText": { "fists": "Per {hpPer} Max HP: +{impact} Impact and +{percent}% Impact. Counts augments above." },
       "values": { "percent": 10, "impact": 10, "hpPer": 25 } },
     "quake": { "name": "Earthquake", "rarity": "Epic", "tags": ["bounce", "shock"],
       "_note": "every: bounces between quakes. percent: share of Power dealt to every enemy. stunSeconds: how long enemies are stunned (bosses 40% of that). shake: screen shake.",
@@ -591,7 +593,7 @@
       "values": {} },
     "vhands": { "name": "Empty Hands", "rarity": "Void", "tags": ["contact", "wild"],
       "_note": "No weapon (Bare Fists: no body-hit damage) and no On hit effects, except on slams: an enemy you knocked that hits a wall or another enemy within window seconds takes percent% Power × Mult as a hit with On hit effects (each enemy once per cooldown). Contacts push with Impact + Knockback.",
-      "text": "No weapon and no On hit effects. +{impact} Impact. Enemies you knock into walls or each other take {percent}% Power, with On hit effects.",
+      "text": "No weapon and no On hit effects. +{impact} Impact. Enemies you knock into walls or each other take {percent}% Power × Mult, with On hit effects.",
       "values": { "impact": 300, "percent": 100, "window": 0.8, "cooldown": 0.3 } },
     "vglut": { "name": "Gluttony", "rarity": "Void", "tags": ["body", "scale"],
       "_note": "Kills over the run grow you: +size% Size and -speed% Speed each, up to sizeMax and speedMax. Max HP cut to hpPercent. ×Mult +mult for every 10% Size above normal, from any source.",
@@ -826,7 +828,10 @@
     "bossThisTier": "Tier boss:",
     "bossBrings": "With",
     "shopTitle": "Shop", "shopYouHave": "",
-    "shopInterest": "Interest: $1 per ${per} held, max ${cap}. Next: ${now}.",
+    "shopInterest": "Interest", "shopInterestMax": "Max ${cap}", "shopInterestNext": "Next +${now}", "shopInterestTip": "$1 per ${per}",
+    "shopAugments": "Augments", "shopAccessories": "Accessories", "ballBoxNote": "Tier {tier} · {stage}",
+    "_weaponTermsNote": "Display names some weapons use for a stat, for clarity: card text, stat boxes and hints show the new word while you play that weapon. Display only; the stat is the same.",
+    "weaponTerms": { "bow": { "Spin": "Attack Speed", "Reach": "Projectile Speed" }, "fists": { "Knockback": "Impact" } },
     "reroll": "Reroll", "buy": "Buy", "sold": "Sold", "noSocket": "No socket", "sell": "Sell",
     "tuneUpSuffix": " permanently",
     "augmentsTitle": "Augments", "augmentsHint": "{used}/{slots} · trigger top to bottom",
@@ -872,7 +877,7 @@
   },
 
 
-  "_eventHintsNote": "Hover hints for trigger words at the start of card text. The keys are matched as written; 'Every' covers 'Every 3 hits:', 'Every 1.5s:' and the like.",
+  "_eventHintsNote": "Hover hints for trigger words at the start of card text. The keys are matched as written; 'Every' covers 'Every 3 hits:', 'Every 1.5s:' and the like. 'tag' and 'event' hint those words anywhere in card text.",
   "eventHints": {
     "On hit": "Each time one of your hits lands: weapon, body, projectile or effect.",
     "On bounce": "Each time your ball hits a wall.",
@@ -883,7 +888,8 @@
     "Fight start": "Once, when the fight begins.",
     "After taking damage": "Each time your ball is hurt.",
     "Every": "Counts up during the fight and fires each time the count is reached.",
-    "tag": "Tags are the families on each card (bounce, blade, swarm...)."
+    "tag": "Tags are the families on each card (bounce, blade, swarm...).",
+    "event": "Events: Hits, Bounces, Crits, Collisions and Kills."
   },
   "keywords": {
     "_note": "Short definitions shown in the Rules card on the title screen and as hover hints on cards. One line each. Remove an entry to drop it from the glossary.",
@@ -899,6 +905,8 @@
     "Knockback": "How far your hits push enemies. Max HP resists it.",
     "Impact": "How hard your ball shoves enemies it bumps.",
     "Reach": "Length of your blade.",
+    "Attack Speed": "How often your Bow fires.",
+    "Projectile Speed": "How fast your arrows fly.",
     "Quest": "A goal. Once done, its reward lasts the rest of the run, even if you sell the card.",
     "Collision": "Two balls bumping. Yours, enemies and Minis all count.",
     "Armor": "Flat damage blocked per hit. Max {armorCap}%.",
@@ -952,7 +960,7 @@
     "weapons": { "blade": "#e8edf2", "guard": "#ffb72e", "shaft": "#b08968", "hammerHead": "#9aa5b1", "bow": "#d4a373", "shield": "#cbd5e1", "katana": "#f1f4f8", "katanaGuard": "#1b1b1f", "katanaGrip": "#c1121f", "clockarm": "#c9a227", "clockSecond": "#e63946", "lightning": "#ffe66d" },
     "projectiles": { "player": "#ffd23f", "enemy": "#ff5d73" },
     "damageText": { "siphon": "#e05a8a", "hit": "#ffffff", "mini": "#ffe9a3", "area": "#9be7ff", "crit": "#ffd23f", "poison": "#7ee081", "burn": "#ff9f1c", "shock": "#7fdcff", "hurt": "#ff5d73", "heal": "#7ee081" },
-    "keywordColors": { "Siphon": "#e86a98", "Ramp": "#7fe0d0", "Power": "#8c9eff", "Mult": "#f2609f", "Crit": "#ffd23f", "Poison": "#7ee081", "Burn": "#ff9f1c", "Armor": "#c9bfdc", "Mini": "#ffe9a3", "Charge": "#7fdcff", "Chill": "#a8e6ff", "Freeze": "#d9f4ff", "Frozen": "#d9f4ff", "Knockback": "#ffcf8a", "Impact": "#ffb88a", "Reach": "#a6e3b8", "Quest": "#f5c76b", "Collision": "#ffb36b", "Shock": "#8fe3ff", "Lightning": "#c9f2ff", "Status": "#e2d0ff", "Void": "#c39bff", "Overflow": "#ffb3d9", "money": "#ffd23f" },
+    "keywordColors": { "Siphon": "#e86a98", "Ramp": "#7fe0d0", "Power": "#8c9eff", "Mult": "#f2609f", "Crit": "#ffd23f", "Poison": "#7ee081", "Burn": "#ff9f1c", "Armor": "#c9bfdc", "Mini": "#ffe9a3", "Charge": "#7fdcff", "Chill": "#a8e6ff", "Freeze": "#d9f4ff", "Frozen": "#d9f4ff", "Knockback": "#ffcf8a", "Impact": "#ffb88a", "Reach": "#a6e3b8", "Attack Speed": "#c6a6ff", "Projectile Speed": "#a6e3b8", "Quest": "#f5c76b", "Collision": "#ffb36b", "Shock": "#8fe3ff", "Lightning": "#c9f2ff", "Status": "#e2d0ff", "Void": "#c39bff", "Overflow": "#ffb3d9", "money": "#ffd23f" },
     "effects": { "poisonRing": "#7ee081", "burnRing": "#ff9f1c", "lightning": "#bdf0ff", "spark": "#ffffff", "quake": "#ead9b5", "chill": "#a8e6ff", "freeze": "#d9f4ff", "shock": "#8fe3ff", "void": "#b06cff" }
   },
 
