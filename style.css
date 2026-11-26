@@ -497,3 +497,85 @@ html.pxui body.drag-active .bagbin.armed{background-color:transparent;background
 .ballbox small{font-size:var(--bfs,13.333px);font-weight:700;text-transform:uppercase;color:var(--dim)}
 .ballbox b{font-family:var(--display);font-weight:400;font-size:calc(var(--dpx,32.68px)*.75);line-height:1.05;color:var(--gold)}
 .ballbox span{font-size:var(--bfs,13.333px);color:var(--chalk)}
+
+/* ---------- Save: Continue on the title screen, and the Settings panel (lifetime stats, save codes) ---------- */
+.resume{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.resume div{display:flex;flex-direction:column;gap:1px;min-width:0}
+.resume b{font-family:var(--body);font-size:calc(var(--bfs,13.333px)*2);font-weight:400;line-height:1}
+.resume span{color:var(--chalk)}
+.resume small{color:var(--dim);font-size:var(--bfs,13.333px)}
+.modal{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:#15101cc2;padding:16px}
+.modal[hidden]{display:none}
+.sheet.settings{width:min(100%,440px);max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px)}
+.set-sub{margin:4px 0 0;font-size:var(--bfs,13.333px);text-transform:uppercase;color:var(--dim)}
+.set-note,.set-msg{color:var(--dim);font-size:var(--bfs,13.333px)}
+.set-err,.warn-line{color:var(--accent);font-size:var(--bfs,13.333px)}
+.set-confirm{display:flex;flex-direction:column;gap:8px}
+.row.end{justify-content:flex-end}
+textarea.code{width:100%;min-height:64px;resize:vertical;font:12px/1.35 ui-monospace,Consolas,monospace;word-break:break-all;color:var(--chalk);background:var(--ink);border:2px solid var(--drop);border-radius:8px;padding:6px 8px}
+textarea.code:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+html.pxui textarea.code{border-radius:0}
+
+/* ---------- Achievements: trophy button in the header, the panel, unlock toasts ---------- */
+.ach-ico{width:18px;height:18px;flex:none;display:block}
+.ach-ico .tg{fill:var(--gold)}.ach-ico .to{fill:#c98d1a}.ach-ico .tb{fill:#8a5a2b}
+#ach-btn{display:inline-flex;align-items:center;gap:6px;padding:4px 9px}
+#ach-btn .ach-n{font-variant-numeric:tabular-nums;color:var(--gold)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.sheet.achsheet{width:min(100%,560px);max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);overflow:hidden}
+.ach-tabs{display:flex;gap:6px}
+.ach-tabs button[aria-pressed="true"]{background:var(--gold);color:var(--ink)}
+.ach-list{overflow:auto;min-height:0;flex:1;display:flex;flex-direction:column;gap:6px;padding-right:4px}
+.ach-list .set-sub{display:flex;justify-content:space-between;margin-top:8px}
+.ach-list .set-sub span{color:var(--gold)}
+.ach-list ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.ach{display:flex;gap:10px;align-items:flex-start;background:var(--panel2);border:2px solid var(--drop);border-radius:10px;padding:8px 10px}
+.ach .ach-ico{width:26px;height:26px;margin-top:2px}
+.ach-ico.sil rect{fill:var(--ink)}
+.ach.done{background:linear-gradient(90deg,#3d3320,var(--panel2) 70%);border-color:#5c4a1c}
+.ach.secret{opacity:.75}
+.ach-body{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1}
+.ach-top{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.ach-top b{font-family:var(--display);font-weight:400;font-size:calc(var(--dpx,32.68px)*.62);line-height:1.05;color:var(--chalk)}
+.ach.done .ach-top b{color:var(--gold)}
+.ach-body p{margin:0;font-size:var(--bfs,13.333px);color:var(--chalk);overflow-wrap:anywhere}
+.ach-bar{position:relative;height:10px;background:var(--ink);border:2px solid var(--drop);border-radius:99px;overflow:hidden}
+.ach-bar i,.ach-bar u{position:absolute;inset:0 auto 0 0;display:block}
+.ach-bar i{background:var(--gold);z-index:1}
+.ach-bar u{background:var(--pow);opacity:.55;z-index:2;border-right:2px solid var(--pow)}
+.ach-num{display:flex;justify-content:space-between;gap:8px;font-size:calc(var(--bfs,13.333px)*.9);color:var(--dim);font-variant-numeric:tabular-nums}
+.ach-when{font-size:calc(var(--bfs,13.333px)*.9);color:var(--dim)}
+.ach-when.redo{color:var(--accent)}
+html.pxui .ach,html.pxui .ach-bar{border-radius:0}
+#ach-toasts{position:fixed;right:16px;bottom:16px;z-index:60;display:flex;flex-direction:column;gap:8px;align-items:flex-end;pointer-events:none}
+.ach-toast{pointer-events:auto;display:flex;align-items:center;gap:10px;background:var(--panel);border:3px solid var(--gold);text-align:left;padding:8px 12px;transform:translateY(20px);opacity:0;transition:transform .25s,opacity .25s}
+.ach-toast.in{transform:none;opacity:1}
+.ach-toast .ach-ico{width:30px;height:30px}
+.ach-toast span{display:flex;flex-direction:column}
+.ach-toast small{font-size:var(--bfs,13.333px);color:var(--dim);text-transform:uppercase}
+.ach-toast b{font-family:var(--display);font-weight:400;font-size:calc(var(--dpx,32.68px)*.62);color:var(--gold)}
+html.pxui .ach-toast{border-radius:0}
+@media (prefers-reduced-motion:reduce){.ach-toast{transition:none}}
+/* Achievements panel: Unlocks tab (every augment seen in a shop, in rarity order, drawn as the shop's cards) */
+.sheet.achsheet.unl{width:min(100%,760px)}
+.ach-list .un-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:10px;padding:2px 2px 6px}
+.ach-list .un-cards .acard{margin:0}
+.un-marks{flex:none;width:58px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
+.un-mark{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#0000004d;box-shadow:inset 0 1px 2px #0008;cursor:help}
+.un-mark svg{width:20px;height:20px;display:block}
+.un-mark.off{opacity:.28;cursor:default}
+.un-mark.off svg rect{fill:var(--ink)}
+.un-mark:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+.un-tick rect{fill:#4ade80}
+.un-unk{pointer-events:none;user-select:none}
+.un-unk .ac-frame{filter:grayscale(1) brightness(.45)}
+.un-unk:not(.framed){filter:grayscale(1) brightness(.45)}
+.un-unk .ac-art{display:grid;place-items:center}
+.un-unk .unk-q{width:46%;height:46%;display:block}
+.unk-q .uq{fill:#8b8598}.unk-q .uo{fill:#2a2433}
+.un-unk .ac-name,.un-unk .ac-text{color:#6f6a7c;letter-spacing:.15em}
+.un-unk .ac-text{opacity:.7}
+.un.none{background:var(--panel2);border:2px solid var(--drop);border-radius:10px;padding:8px 10px;color:var(--dim);font-size:13px}
+.ach-list .set-sub[style] span{color:inherit;opacity:.8}
+.ach-list .un-cards>*{min-width:0}
+@media (max-width:560px){.ach-list .un-cards{grid-template-columns:minmax(0,1fr)}.un-marks{width:48px}}

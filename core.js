@@ -196,7 +196,7 @@ const BOSS_CODE={
  reflect:{offAtStart:run=>[run.augs[0]],
   onSpawn(S,b,v){const P=S.P,W=P.W;b.spd=P.spd*v.speedPercent/100;if(W.fist){b.body=Math.max(4,P.pow*v.fistBodyPercent/100)}else for(let i=0;i<P.blades;i++)b.ws.push(mkW(W.type,Math.max(3,P.pow*v.powerPercent/100),Math.min(P.reach,v.maxReach),Math.min(P.spin,v.maxSpin),{ang:Math.PI+i*TAU/P.blades,dir:-1,every:v.bowFireEvery}));
    b.basePow=b.ws.map(w=>w.pow);b.baseBody=b.body;BOSS_CODE.reflect.copy(S,b,v,0)},
-  copy(S,b,v,i){const a=S.lock?null:S.run.augs[i];if(i>0)setOff(S,[a]);const d=a&&AUG[a.id],k=1+(d?(d.rar+1)*v.perRarityPercent/100:0);b.ws.forEach((w,j)=>w.pow=b.basePow[j]*k);b.body=b.baseBody*k;
+  copy(S,b,v,i){const a=S.lock?null:S.run.augs[i];if(i>0)setOff(S,[a]);const d=a&&AUG[a.id],k=1+(d?(d.rar+1)*v.perRarityPercent/100:0);if(d&&S.ach&&d.rar>S.ach.reflRar)S.ach.reflRar=d.rar;b.ws.forEach((w,j)=>w.pow=b.basePow[j]*k);b.body=b.baseBody*k;
    S.bossNote=d?tpl(DATA.text.copying||'Copying {name}',{name:d.name}):''},
   phase2(S,b,v){BOSS_CODE.reflect.copy(S,b,v,1);b.ph=2},tick(S,b,dt,v){if(b.ph===2&&b.hp<b.maxhp*.25){b.ph=3;BOSS_CODE.reflect.copy(S,b,v,2);fx(S,{k:'ring',x:b.x,y:b.y,r:110,col:b.col})}}},
  /* The Magnet. Phase 1: pulls your ball in, harder up close. Phase 2: every flipEvery seconds it pushes, and a push is its hold move: your ball is
@@ -256,7 +256,7 @@ const BOSS_CODE={
   taken(S,b,amt,kind,type,v){if(b.p2&&S.balls.some(e=>e.alive&&e.kind==='swarm'))return amt*(1+v.frenzyTakenPercent/100);return amt},
   phase2(S,b,v){S.bossNote=DATA.text.queenFrenzy||'Frenzy'}},
  furnace:{onPlayerBounce(S,p,v){if(p.inv>0)return;const hot=S.hotWalls&&S.hotWalls.includes(nearestWall(p)),d=p.maxhp*v.hpPercent/100*(hot?v.hotMult:1);
-   p.hp-=d;p.flash=.1;text(S,p.x,p.y-p.r,d,'burn');if(hot)fx(S,{k:'ring',x:p.x,y:p.y,r:p.r+14,col:DATA.theme.damageText.burn});if(p.hp<=0)playerDown(S)},
+   p.hp-=d;p.flash=.1;if(S.ach)S.ach.furnaceHp+=d/p.maxhp;text(S,p.x,p.y-p.r,d,'burn');if(hot)fx(S,{k:'ring',x:p.x,y:p.y,r:p.r+14,col:DATA.theme.damageText.burn});if(p.hp<=0){S.achBy='furnace';playerDown(S);S.achBy=null}},
   taken(S,b,amt,kind,type,v){if(kind==='burn'){if(v.burnHealPercent>0)heal(S,b,amt*v.burnHealPercent/100);return 0}return amt},   // burnHealPercent above 0 makes Burn heal it
   phase2(S,b,v){b.wt=v.rotateEvery},tick(S,b,dt,v){if(!b.p2)return;b.wt+=dt;if(b.wt<v.rotateEvery)return;b.wt=0;const a=rnd(S.rsrc)*4|0;let c=rnd(S.rsrc)*3|0;if(c>=a)c++;S.hotWalls=[a,c]}},
  storm:{tick(S,b,dt,v){b.st=(b.st||0)+dt;if(b.st>=v.strikeEvery){b.st=0;const p=S.player,n=(v.strikeCount||1)+Math.min(v.maxExtra,b.extra||0)+(b.p2?1:0);b.extra=0;
@@ -270,7 +270,7 @@ const BOSS_CODE={
  /* The Gavel: its hammer knocks far harder than normal. If your ball hits a wall soon after one of its blows, you lose a share of Max HP.
     Max HP (knockback resistance) and size keep you from flying as far. Phase 2: leaps and slams, knocking every ball away. */
  gavel:{onSpawn(S,b,v){for(const w of b.ws)w.kb*=v.knockMult},
-  onPlayerBounce(S,p,v){if(p.knockT==null||S.t-p.knockT>v.window||p.inv>0)return;p.knockT=null;const d=p.maxhp*v.hpPercent/100;p.hp-=d;p.flash=.12;
+  onPlayerBounce(S,p,v){if(p.knockT==null||S.t-p.knockT>v.window||p.inv>0)return;p.knockT=null;const d=p.maxhp*v.hpPercent/100;p.hp-=d;p.flash=.12;if(S.ach)S.ach.gavelSlams++;
    text(S,p.x,p.y-p.r,d,'hurt');fx(S,{k:'ring',x:p.x,y:p.y,r:p.r+22,col:DATA.theme.page.mult});snd(S,'impact');count(S,'hurt');if(p.hp<=0)playerDown(S)},
   phase2(S,b,v){b.slt=v.slamEvery-1},tick(S,b,dt,v){if(!b.p2||b.frozen>0)return;b.slt+=dt;if(b.slt<v.slamEvery)return;b.slt=0;b.pause=v.slamWarning;b.tele=v.slamWarning;
    S.marks.push({x:b.x,y:b.y,r:v.slamRadius,t:v.slamWarning,t0:v.slamWarning,pow:v.slamDamage*S.ds,knock:v.slamKnock,src:b})}},
@@ -471,8 +471,19 @@ const AUG_CODE={
  /* Echoing Void: sockets past keep are switched off; sockets 1 to keep trigger twice (handled in fire()). */
  vecho:{},
  /* Bleeding Edge: you lose drain% Max HP per second; every hit this fight adds +mult to a ×Mult. */
- vbleed:{onTick(a,S,dt,v){const p=S.player;if(!p.alive||p.inv>0)return;p.hp-=p.maxhp*v.drain/100*dt;if(p.hp<=0)playerDown(S)},
+ vbleed:{onTick(a,S,dt,v){const p=S.player;if(!p.alive||p.inv>0)return;p.hp-=p.maxhp*v.drain/100*dt;if(p.hp<=0){S.achBy='bleed';playerDown(S);S.achBy=null}},
   onHit(a,S,c,v){a.f.k=(a.f.k||0)+1;c.mult*=1+v.mult*a.f.k;return true},live:(a,S,v)=>a.f.k?'×'+f1(1+v.mult*a.f.k):''},
+ /* Void batch 2 (26 Nov 2026). Hollow Brood: your own hits (weapon, body, projectiles, Mitosis halves) deal no damage and trigger nothing; fight start +count Minis;
+    Minis deal ×mult damage and trigger your On hit effects (like Pack Tactics). Mini-Yous are Minis, so they still deal damage. */
+ vbrood:{stats(a,S,P,v){P.noOwnDmg=1;P.miniDmgX*=v.mult;P.miniProc=1},onStart(a,S,x,v){for(let i=0;i<v.count;i++)spawnMini(S);return true}},
+ /* Snake Eyes: +crit% Crit, +bonus Crit multiplier; every hit that doesn't Crit misses (no damage, no On hit effects; checked in playerHit). */
+ vdice:{stats(a,S,P,v){P.critOrMiss=1;P.crit+=v.crit/100;P.critMult+=v.bonus}},
+ /* Abyssal Plate: Armor ×2 (late source, so after every socket), no healing (heal()), each hit taken at the Armor cap adds +mult to a ×Mult this fight. */
+ vplate:{stats(a,S,P,v){P.armor*=2;P.noHeal=1},onHurt(a,S,x,v){if(!x.capped)return;a.f.k=(a.f.k||0)+1;return true},
+  onHit(a,S,c,v){const k=a.f.k||0;if(k){c.mult*=1+v.mult*k;return true}},live:(a,S,v)=>a.f.k?'×'+f1(1+v.mult*a.f.k):''},
+ /* Distant Star: weapon blades and projectiles pass through enemies closer than reach (edge to edge, from the ball that swings or shot them; step());
+    every weapon and projectile hit that lands gets ×mult. */
+ vstar:{stats(a,S,P,v){P.minReach=v.reach},onHit(a,S,c,v){if(c.src==='weapon'||c.src==='proj'){c.mult*=v.mult;return true}}},
  /* Retribution: what your Armor blocked from a hit (raw - taken) goes back to the attacker, times percent and your Mult on that enemy (dotMult). */
  retrib:{onHurt(a,S,x,v){const at=x.att;if(!at||!at.alive||at.team!==1||!(x.raw>x.d))return;const amt=(x.raw-x.d)*v.percent/100*dotMult(S,at);
   const k=S.hitKey;S.hitKey='aug:retrib';damage(S,at,amt,'aoe');S.hitKey=k;fx(S,{k:'spark',x:at.x,y:at.y});return true}},
@@ -689,6 +700,7 @@ const SHOW_POW={
 const SHOW_CRIT={
  dice(a,S,x,v){if(x.live&&(S.hitCount+1)%v.every===0){x.c=Math.max(x.c,1);shNote(x,'crit','100% (this hit)')}else shNote(x,'crit','100% every '+v.every+' hits',TXC('everyN'))},
  mass(a,S,x,v){if(!x.live)shNote(x,'crit','+'+f1(v.percent)+'% Crit per hit',TXC('thisFight'))},
+ vdice(a,S,x,v){shNote(x,'crit',tpl(DATA.text.snakeEyesNote||'+{bonus} Crit multiplier. Hits that don\'t Crit miss',{bonus:f1(v.bonus)}))},
 };
 const SHOW_MULT={
  glass(a,S,x,v){shm(x,'×',v.mult)},
@@ -717,6 +729,8 @@ const SHOW_MULT={
  vglut(a,S,x,v){const r=S.player.r||S.P.size,m=1+v.mult*Math.max(0,r/RULES.player.radius-1)*10;if(m>1.001)shm(x,'×',m);else shm(x,'×',null,TXC('moreSize'),'+'+f1(v.mult)+' ×Mult per 10% Size')},
  vgold(a,S,x,v){if(S.run.gold>0)shm(x,'×',1+v.per*S.run.gold);else shm(x,'×',null,TXC('goldHeld'),'+'+f1(v.per)+' ×Mult per $1')},
  vpull(a,S,x,v){shm(x,'×',v.mult)},
+ vstar(a,S,x,v){shm(x,'×',v.mult,TXC('farHits'))},
+ vplate(a,S,x,v){const k=x.live?a.f.k||0:0;if(k)shm(x,'×',1+v.mult*k);else shm(x,'×',null,TXC('atArmorCap'),'+'+f1(v.mult)+' ×Mult per hit at the cap')},
  vbleed(a,S,x,v){const k=x.live?a.f.k||0:0;if(k)shm(x,'×',1+v.mult*k);else shm(x,'×',null,TXC('perHit'),'+'+f1(v.mult)+' ×Mult per hit')},
 };
 /* Your Mult on one enemy for damage over time (Seeping Wounds): like shownMult, but no Fists Speed factor and no knock from a weapon hit (x.dot). */
@@ -947,11 +961,21 @@ function fx(S,e){if(S.vis)S.fx.push(e)}
 function snd(S,k){if(S.vis)S.snd.push(k)}
 function text(S,x,y,v,kind){if(S.vis&&S.texts.length<90)S.texts.push({x,y,v,kind})}
 
+/* Achievement probes (read by ach.js). Plain numbers on S.ach, written next to the moments they describe. Nothing in the fight reads them,
+   so gameplay is unchanged (checked with tools/fingerprint.js). */
+function achBlank(){return{poison:0,burn:0,frozen:0,minis:0,shock:0,shT:-1,shSet:null,domino:0,capOver:0,furnaceHp:0,gavelSlams:0,strikeHits:0,iceFrozen:0,hurt:false,reflRar:-1,deathBy:null,interest:0,uncap:null}}
+function achWatch(S){const A=S.ach;if(!A)return;const P=S.P,pl=S.player;let fr=0,mi=0;
+ for(const b of S.balls){if(!b.alive)continue;
+  if(b.team===1){if(b.poison>A.poison)A.poison=b.poison;if(b.burn>A.burn)A.burn=b.burn;if(b.frozen>0)fr++}
+  else if(b.mini)mi++;else if((b.player||b.twin)&&b.hp<b.maxhp-1e-9)A.hurt=true}
+ if(!pl.alive)A.hurt=true;if(fr>A.frozen)A.frozen=fr;if(mi>A.minis)A.minis=mi;
+ if(!A.uncap)A.uncap=CAP_KEYS.filter(k=>k!=='armor'&&uncapped(S.run,k));
+ for(const k of A.uncap){const v=k==='spd'?pl.spd/(stallF(S,pl)||1):k==='spin'?(pl.ws[0]?pl.ws[0].spin:0):k==='blades'?pl.ws.length:1+(P.projExtra||0),o=v/baseCap(k)-1;if(o>A.capOver)A.capOver=o}}
 function newFight(run,o){
  o=o||{};
  const S={run,rsrc:o.rsrc||run,t:0,balls:[],projs:[],fx:[],texts:[],snd:[],marks:[],hitCount:0,overtime:1,done:null,freeze:0,statusAcc:0,
   vis:!!(o.juice||o.preview),juice:!!o.juice,preview:!!o.preview,kills:0,dmg:0,bestHit:0,pulses:[],last:null,bounces:0,lastBounce:-9,gold:0,chill:1,disabled:null,boss:null,bossDef:null,
-  ramp:{pow:0,mult:0,spin:1,reach:0,arrows:0,hits:0,spd:0,crit:0,critOver:2,armor:0},count:{},over:{spd:0,spin:0},src:null,cur:null,dmgBy:{},trig:{},hitStat:{},dynStat:{},hookHits:0,hitKey:null,hitOwner:null,miniBounce:0,miniTouch:0,miniHunt:0,miniHuntShare:0,ice:[],pockets:null,bossNote:'',hotWalls:null,off:null};
+  ramp:{pow:0,mult:0,spin:1,reach:0,arrows:0,hits:0,spd:0,crit:0,critOver:2,armor:0},count:{},over:{spd:0,spin:0},src:null,cur:null,dmgBy:{},trig:{},hitStat:{},dynStat:{},hookHits:0,hitKey:null,hitOwner:null,miniBounce:0,miniTouch:0,miniHunt:0,miniHuntShare:0,ice:[],pockets:null,bossNote:'',hotWalls:null,off:null,ach:achBlank()};
  const T=run.tier,enc=run.enc;
  {const wk=(has(run,'weak')?1-TROPHY.weak.v.percent/100:1)*(has(run,'weakL')?1-TROPHY.weakL.v.percent/100:1),Z=tierScale(T);S.hs=Z.hs*wk;S.bhs=Z.bhs*wk*(T===1?(RULES.scaling.firstBossHpPercent||100)/100:1);S.ds=Z.ds}
  S.refHp=IMP?(IMP.minReferenceHp||0)*S.hs:0;S.hold=false;S.endlessFight=T>RULES.run.tiersToWin;
@@ -963,6 +987,7 @@ function newFight(run,o){
  S.ate=[];if(!S.preview)for(let i=0;i<run.augs.length;i++){const a=run.augs[i],d=AUG[a.id];if(d&&d.beforeFight)d.beforeFight(a,S,i,d.v)}   // Maw: may remove the augment below it
  S.src=sourceLists(run);
  const P=S.P=calcPlayer(run,S),W=P.W;
+ S.ach.blades=P.W.fist?0:P.blades;   // ach: weapons carried, before The Thief takes any
  const pl=S.player=mkBall({team:0,player:true,kind:'player',x:AW*.2,y:AH/2,r:P.size,hp:P.hp,spd:P.spd,armor:P.armor,col:DATA.theme.balls.player});
  for(let i=0;i<P.blades;i++)pl.ws.push(mkW(W.type,0,P.reach,P.spin,Object.assign({every:W.fireEvery},wOpt(W,i,P.blades,.5))));
  pl.ramp=S.ramp;pl.lb=-9;pl.hc=0;launch(S,pl);S.balls.push(pl);
@@ -992,13 +1017,13 @@ function shoot(S,from,ang,f,main,vol,o){   // o (Bow arrows): {spdX: speed multi
  if(want>n)count(S,'overflowShots',want-n);count(S,'shots',n);
  for(let i=0;i<n;i++){const a=ang+(i-(n-1)/2)*PR.spread,c=Math.cos(a),s=Math.sin(a);
   const sx=-Math.sin(ang)*(o.side||0),sy=Math.cos(ang)*(o.side||0);   // a side-by-side bow's arrows start from its side
-  S.projs.push({bow:o.bow||null,half:halfOf(from),x:from.x+c*(from.r+6)+sx,y:from.y+s*(from.r+6)+sy,vx:c*PR.playerSpeed*(o.spdX||1),vy:s*PR.playerSpeed*(o.spdX||1),r:4,team:0,f,main,bn:P.projBounce,life:PR.lifetime,ang:a,arrow:!!o.arrow,kb:o.kb||0,d:0})}
+  S.projs.push({from,bow:o.bow||null,half:halfOf(from),x:from.x+c*(from.r+6)+sx,y:from.y+s*(from.r+6)+sy,vx:c*PR.playerSpeed*(o.spdX||1),vy:s*PR.playerSpeed*(o.spdX||1),r:4,team:0,f,main,bn:P.projBounce,life:PR.lifetime,ang:a,arrow:!!o.arrow,kb:o.kb||0,d:0})}
  snd(S,'shot');
 }
 /* Domino Effect: a projectile that kills flies on to the nearest enemy with more damage (p.f grows), as many times as it keeps killing.
    Each link shows "Chain xn"; long chains play impact frames; the run's longest chain is kept on the card. */
 function dominoArrow(S,p,dead,dealt){
- const D=S.P.domino,v=D.v,n=(p.chain||0)+1;if(n>v.max)return;let best=null,bd=1e9;
+ const D=S.P.domino,v=D.v,n=(p.chain||0)+1;if(S.ach&&n>S.ach.domino)S.ach.domino=n;if(n>v.max)return;let best=null,bd=1e9;
  for(const e of S.balls)if(e.alive&&e.team===1&&e!==dead){const d=Math.hypot(e.x-p.x,e.y-p.y);if(d<bd){bd=d;best=e}}
  if(!best)return;
  const sp=Math.hypot(p.vx,p.vy)||RULES.projectiles.playerSpeed,dx=best.x-p.x,dy=best.y-p.y,d=Math.hypot(dx,dy)||1;
@@ -1017,7 +1042,7 @@ function freeze(S,t,secs){if(!t.alive||t.team!==1||t.ward>S.t||(t.boss&&S.bossDe
 /* Your side knocks an enemy: Knockback stat applies, and the enemy is marked so a wall it hits soon after counts as a slam. */
 function knockBy(S,t,fx_,fy_,kb){knock(S,t,fx_,fy_,kb);t.knockT=S.t;if(t.alive&&t.team===1)fire(S,'onKnock',t)}
 /* Shock: each stack cuts the damage that enemy deals by shockPercent, up to shockMax stacks. Fades by shockFadePerSecond. */
-function addShock(S,t,n){if(!t.alive||t.team!==1||t.ward>S.t||n<=0)return;t.shock=Math.min(ST.shockMax,(t.shock||0)+n);count(S,'shock',n)}
+function addShock(S,t,n){if(!t.alive||t.team!==1||t.ward>S.t||n<=0)return;t.shock=Math.min(ST.shockMax,(t.shock||0)+n);count(S,'shock',n);const A=S.ach;if(A){if(A.shT!==S.t){A.shT=S.t;A.shSet=new Set()}A.shSet.add(t.id);if(A.shSet.size>A.shock)A.shock=A.shSet.size}}   // ach: enemies Shocked in the same step
 /* A Lightning kill: the bolt jumps to the nearest living enemy in range for more damage. Chains through damage() (kind 'shock'); S.lnk is the link. */
 function lightningKill(S,dead,dealt){
  const n=(S.lnk||0)+1;if(n>LTN.max||!(dealt>0)||S.done)return;let best=null,bd=LTN.range;
@@ -1030,7 +1055,8 @@ function lightningKill(S,dead,dealt){
  const pl=S.lnk,hk=S.hitKey;S.lnk=n;S.hitKey='src:lightning';damage(S,best,amt,'shock');S.hitKey=hk;S.lnk=pl;
 }
 function addBurn(S,t,n){if(t.alive&&!(t.ward>S.t)){t.burn+=n;count(S,'burn',n);fire(S,'onBurn',t)}}
-function heal(S,b,amt,quiet){if(!b.alive||amt<=0)return;const h=Math.min(amt,b.maxhp-b.hp);if(h<=0)return;b.hp+=h;if(!quiet&&h>=1)text(S,b.x,b.y-b.r,h,'heal')}
+function heal(S,b,amt,quiet){if(!b.alive||amt<=0)return;if(S.P&&S.P.noHeal&&(b.player||b.twin))return;   // Abyssal Plate
+const h=Math.min(amt,b.maxhp-b.hp);if(h<=0)return;b.hp+=h;if(!quiet&&h>=1)text(S,b.x,b.y-b.r,h,'heal')}
 function wave(S,x,y,r,f,col){fx(S,{k:'ring',x,y,r,col});snd(S,'boom');for(const e of enemies(S))if(Math.hypot(e.x-x,e.y-y)<r+e.r)playerHit(S,e,'aoe',f)}
 /* Pushes ball t away from a point. Size (mass) and Max HP both resist. Enemy HP is compared with its tier's scaling, so a Brute resists more than a
    Grunt at every tier instead of everything becoming immune late; the player's side uses plain Max HP. rules.knockback holds the numbers. */
@@ -1076,7 +1102,7 @@ function playerDown(S){
  if(!x.saved){const tw=S.balls.find(b=>b.twin&&b.alive);   // Fission: while your twin lives, you carry on in it
   if(tw){dropHalf(S,p);for(const b of S.balls)if(b.owner===tw)b.owner=p;tw.alive=false;p.x=tw.x;p.y=tw.y;p.vx=tw.vx;p.vy=tw.vy;p.hp=Math.max(1,tw.hp);p.inv=Math.max(p.inv,.5);
    p.st=tw.st;p.ramp=tw.ramp;if(S.player===p)S.ramp=tw.ramp;p.ws=tw.ws;fx(S,{k:'burst',x:p.x,y:p.y,col:p.col,n:14});fx(S,{k:'ring',x:p.x,y:p.y,r:p.r+18,col:DATA.theme.page.gold});snd(S,'pop');return}}
- if(!x.saved){p.alive=false;p.hp=0;S.done='lose';fx(S,{k:'burst',x:p.x,y:p.y,col:p.col,n:30});snd(S,'lose')}
+ if(!x.saved){p.alive=false;p.hp=0;S.done='lose';if(S.ach)S.ach.deathBy=S.achBy||'other';fx(S,{k:'burst',x:p.x,y:p.y,col:p.col,n:30});snd(S,'lose')}
 }
 /* An enemy source hits a ball on the player's side. */
 function enemyHit(S,att,t,pow,pierce){   // pierce: ignores Armor (The Samurai's slashes)
@@ -1099,6 +1125,7 @@ function playerHit(S,t,src,f,base,main){
  const P=S.P,R=S.ramp,pl=S.player;
  const from=S.cur,tags=(SRC_TAGS[src]||['hit']).concat(from&&from.tags?from.tags:[]);
  const c={target:t,src,power:(base!=null?base:P.pow+R.pow)*f,mult:P.mult+R.mult,crit:false,status:1,n:++S.hitCount,kill:false,dealt:0,tags,from:from?from.id:null,inc:{},more:{}};
+ if(P.noOwnDmg&&(src==='weapon'||src==='body'||src==='proj')&&S.hitOwner!=='miniyou'&&!S.projMY)return 0;   // Hollow Brood: your own hits deal nothing
  count(S,'hits');
  if(OVF_ON)c.mult+=overflowMult(S);
  if(src==='body'&&main)c.mult*=Math.max(1,Math.max(P.spd,pl.spd)/P.W.spd);   // Bare Fists: Speed above the weapon's base Speed (bought or ramped) raises body hits
@@ -1106,6 +1133,7 @@ function playerHit(S,t,src,f,base,main){
  if(hooks)fire(S,'preHit',c);
  const cc=P.crit+R.crit;
  if(!c.crit)c.crit=rnd(S.rsrc)<cc;
+ if(P.critOrMiss&&!c.crit){count(S,'misses');if(S.vis)fx(S,{k:'miss',x:t.x,y:t.y-t.r});return 0}   // Snake Eyes: no Crit, no hit
  if(hooks)fire(S,'onHit',c);
  applyLayers(c);   // % increases and multipliers that hooks added with inc() and more()
  let critF=1;if(c.crit){critF=P.critMult+Math.max(0,cc-1)*R.critOver;c.mult*=critF;count(S,'crits')}
@@ -1160,7 +1188,7 @@ function step(S,dt){
   if(S.boss&&S.boss.alive&&!S.boss.p2&&S.bossDef.code.phase2&&S.boss.hp<S.boss.maxhp*.5){S.boss.p2=1;fx(S,{k:'ring',x:S.boss.x,y:S.boss.y,r:130,col:DATA.theme.page.mult});snd(S,'boom');S.bossDef.code.phase2(S,S.boss,S.bossDef.v)}   // phase 2 at half HP
   for(const e of S.balls)if(e.alive&&e.team===1&&!e.boss){const ec=ENEMY_CODE[e.kind];if(ec&&ec.tick)ec.tick(S,e,dt,e.def.v)}   // enemy behaviours
   if(S.ice.length){const pl_=S.player;for(let i=S.ice.length-1;i>=0;i--){const z=S.ice[i];z.t-=dt;if(z.t<=0){S.ice.splice(i,1);continue}
-   if(!S.talisman&&pl_.alive&&!(pl_.frozen>0)&&S.t>=(pl_.iceT||0)&&Math.hypot(pl_.x-z.x,pl_.y-z.y)<z.r+pl_.r*.5){pl_.frozen=z.freeze;pl_.iceT=S.t+z.cd;fx(S,{k:'ring',x:pl_.x,y:pl_.y,r:pl_.r+12,col:DATA.theme.effects.freeze||'#d9f4ff'})}}}   // The Glacier's ice patches
+   if(!S.talisman&&pl_.alive&&!(pl_.frozen>0)&&S.t>=(pl_.iceT||0)&&Math.hypot(pl_.x-z.x,pl_.y-z.y)<z.r+pl_.r*.5){pl_.frozen=z.freeze;pl_.iceT=S.t+z.cd;if(S.ach)S.ach.iceFrozen++;fx(S,{k:'ring',x:pl_.x,y:pl_.y,r:pl_.r+12,col:DATA.theme.effects.freeze||'#d9f4ff'})}}}   // The Glacier's ice patches
   if(S.pockets){const PK=S.pockets;let others=0;for(const e of S.balls)if(e.alive&&e.team===1&&!e.boss)others++;   // The Eight Ball's pockets
    for(const e of S.balls){if(!e.alive||e.knockT==null||S.t-e.knockT>PK.window||S.t<(e.pocketT||0))continue;
     const cx=e.x<AW/2?0:AW,cy=e.y<AH/2?0:AH;if(Math.hypot(e.x-cx,e.y-cy)>=Math.max(PK.r,e.r*Math.SQRT2+6))continue;   // a big ball pressed into the corner counts too
@@ -1190,7 +1218,7 @@ function step(S,dt){
      e.siphT=S.t;const cx=P.cat?(dotKinds(S,e)>=2?P.cat.both:P.cat.mult):1;count(S,'siphon');damage(S,e,P.regen*sh*.5*P.siphon*cx*S.overtime,'siphon')};
     if(pl.alive)tick(pl);for(const b of S.balls.slice()){if(S.done)break;if(b.alive&&(b.twin||(b.mini&&P.miniRegen>0)))tick(b)}}}
   for(let i=S.marks.length-1;i>=0;i--){const m=S.marks[i];m.t-=dt;if(m.t<=0){S.marks.splice(i,1);fx(S,{k:'zap',x1:m.x,y1:0,x2:m.x,y2:m.y});fx(S,{k:'ring',x:m.x,y:m.y,r:m.r,col:m.src.col});snd(S,'zap');
-   for(const b of S.balls)if(b.alive&&b.team===0&&Math.hypot(b.x-m.x,b.y-m.y)<m.r+b.r){if(m.pow>0)enemyHit(S,m.src,b,m.pow);if(m.knock){knock(S,b,m.x,m.y,m.knock);b.knockT=S.t}}}}
+   for(const b of S.balls)if(b.alive&&b.team===0&&Math.hypot(b.x-m.x,b.y-m.y)<m.r+b.r){if(b.player&&m.pow>0&&m.src&&m.src.kind==='storm'&&S.ach)S.ach.strikeHits++;if(m.pow>0)enemyHit(S,m.src,b,m.pow);if(m.knock){knock(S,b,m.x,m.y,m.knock);b.knockT=S.t}}}}
   if(S.done)return;
  }
  const capS=capOf(S.run,'spd'),capR=capOf(S.run,'spin');
@@ -1267,6 +1295,7 @@ function step(S,dt){
   const me=b.player||b.twin,sw=me&&P.sweep>0,tk=b.team===0?enterHalf(S,halfOf(b)):null;   // Sweep: the player's blade has no shared cooldown; each enemy has its own per blade (w.sw), so one swing hits every enemy it passes
   for(const t of S.balls){if(!t.alive||t.team===b.team||(sw&&S.t<((w.sw||(w.sw={}))[t.id]||0)))continue;
    if(dSegPt(A_.s,t.x,t.y)<t.r+w.th){
+    if(P.minReach&&b.team===0&&Math.hypot(t.x-b.x,t.y-b.y)-b.r-t.r<P.minReach)continue;   // Distant Star: the blade passes through close enemies
     if(b.team===0&&t.boss&&S.bossDef&&S.bossDef.code.blocks&&S.bossDef.code.blocks(S,t,b,S.bossDef.v)){w.cd=w.cdMax;fx(S,{k:'spark',x:t.x,y:t.y});snd(S,'parry');count(S,'blocked');break}   // The Bulwark's shield
     if(sw)w.sw[t.id]=S.t+w.cdMax;else w.cd=w.cdMax;if(b.team===0)knockBy(S,t,b.x,b.y,me?S.P.kb:w.kb);else if(!w.ghost){knock(S,t,b.x,b.y,w.kb);t.knockT=S.t}if(w.stun)t.stun=t.boss?w.stun*.4:w.stun;
     if(b.team===0)S.bladeAt=Math.hypot(t.x-b.x,t.y-b.y)-b.r-t.r;   // how far from the player's ball the blade met the enemy, in Reach units (Sweet Spot)
@@ -1292,11 +1321,13 @@ function step(S,dt){
    if(Math.hypot(t.x-p.x,t.y-p.y)<t.r+p.r){
     if(p.pierce){if(S.t<(p.hitT[t.id]||0))continue;p.hitT[t.id]=S.t+p.rehit;enemyHit(S,p.owner,t,p.pow);if(p.shock)addPlayerShock(S,t,p.shock);   // The Storm's lightning arrow passes through
      fx(S,{k:'ring',x:t.x,y:t.y,r:t.r+10,col:DATA.theme.effects.shock||'#8fe3ff'});if(p.stormRamp&&bossRampOn(S,p.owner)&&BRAMP.bow)p.owner.arr=(p.owner.arr||0)+bossRampX()/BRAMP.bow.hitsPerArrow;if(S.done)return;continue}
-    p.dead=true;if(p.team===0){if(p.kb>0){const sp=Math.hypot(p.vx,p.vy)||1;knockBy(S,t,t.x-p.vx/sp*10,t.y-p.vy/sp*10,p.kb)}asHalf(S,p.half,()=>{S.arrow=p.arrow;S.arrowD=p.d;S.rampBow=p.bow;const dealt=playerHit(S,t,'proj',p.f,null,p.main);S.arrow=false;S.rampBow=null;if(!t.alive&&S.P.domino&&!S.done)dominoArrow(S,p,t,dealt)})}else{enemyHit(S,p.owner,t,p.pow);if(p.pw&&p.owner&&p.owner.boss)bossRamp(S,p.owner,p.pw)}break}}
+    if(p.team===0&&P.minReach&&p.from&&Math.hypot(t.x-p.from.x,t.y-p.from.y)-p.from.r-t.r<P.minReach)continue;   // Distant Star: shots pass through close enemies
+    p.dead=true;if(p.team===0){if(p.kb>0){const sp=Math.hypot(p.vx,p.vy)||1;knockBy(S,t,t.x-p.vx/sp*10,t.y-p.vy/sp*10,p.kb)}asHalf(S,p.half,()=>{S.arrow=p.arrow;S.arrowD=p.d;S.rampBow=p.bow;S.projMY=p.from&&p.from.miniYou;const dealt=playerHit(S,t,'proj',p.f,null,p.main);S.arrow=false;S.projMY=false;S.rampBow=null;if(!t.alive&&S.P.domino&&!S.done)dominoArrow(S,p,t,dealt)})}else{enemyHit(S,p.owner,t,p.pow);if(p.pw&&p.owner&&p.owner.boss)bossRamp(S,p.owner,p.pw)}break}}
   if(S.done)return;
  }
  if(S.projs.length&&S.projs.some(p=>p.dead))S.projs=S.projs.filter(p=>!p.dead);
  if(B.some(b=>!b.alive&&b!==pl))S.balls=B.filter(b=>b.alive||b===pl);
+ if(live)achWatch(S);
  if(live&&!S.done){let any=false;for(const b of S.balls)if(b.alive&&b.team===1){any=true;break}if(!any){S.done='win';snd(S,'win')}}
 }
 
@@ -1386,7 +1417,7 @@ function payout(run,S){
  if(S.gold)lines.push([TX.payJackpot,S.gold]);
  if(run.enc&&run.enc.elite)lines.push([TX.payElite||'Elite defeated',ELITE.gold]);
  fire(S,'onWin',lines);
- const int=Math.min(run.intCap,Math.floor(run.gold/E.interestPerGold));if(int)lines.push([tpl(TX.payInterest,{gold:run.gold}),int]);
+ const int=Math.min(run.intCap,Math.floor(run.gold/E.interestPerGold));if(int)lines.push([tpl(TX.payInterest,{gold:run.gold}),int]);if(S.ach)S.ach.interest=int;
  let total=0;for(const l of lines)total+=l[1];run.gold+=total;
  const s=run.stats;s.fights++;s.kills+=S.kills;s.dmg+=S.dmg;if(S.bestHit>s.bestHit)s.bestHit=S.bestHit;
  const rc=run.count||(run.count={});for(const k in S.count)rc[k]=(rc[k]||0)+S.count[k];   // run-long counters

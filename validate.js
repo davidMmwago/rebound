@@ -114,6 +114,8 @@ function validateGameData(D){
  if(!Array.isArray(T.stageNames)||T.stageNames.length!==3)out.push('text.stageNames must be a list of exactly 3 names');
  if(!isObj(T.statNames))out.push('text.statNames must be an object');
  for(const k of['currently','noBlade','chilled','arrows','charge','ready'])str(T,k,'text');
+ // save, Continue and Settings (ui.js uses these without a fallback)
+ for(const k of['continueRun','continueEndless','continueNote','settingsButton','settingsTitle','settingsEyebrow','settingsClose','lifetimeTitle','lifeRuns','lifeWins','lifeBest','lifeBestTier','lifeBosses','saveLast','saveCodeTitle','saveCodeBody','saveCopy','saveCopied','saveCopyManual','saveCopyFail','loadCodeTitle','loadPlaceholder','loadCheck','saveEmpty','saveBadCode','saveNewer','saveNoInflate','loadSummary','loadSummaryRun','loadWarn','loadWarnRun','loadReplace','loadCancel','saveImported'])str(T,k,'text');
  // keywords glossary (optional)
  if('keywords' in D){if(!isObj(D.keywords))out.push('"keywords" must be an object');else for(const k of keys(D.keywords)){if(!isStr(D.keywords[k]))out.push('keywords.'+k+' must be text in quotes');else holes(D.keywords[k],null,'keywords.'+k)}}
 
@@ -141,6 +143,19 @@ function validateGameData(D){
  if(!isObj(A.options))out.push('assets.options is missing');
  if(A.fonts!==undefined){if(!isObj(A.fonts))out.push('assets.fonts must be an object in { }');else walk(A.fonts,'assets.fonts')}
  if(A.cardFrameLayout!==undefined){if(!isObj(A.cardFrameLayout))out.push('assets.cardFrameLayout must be an object in { }');else for(const k of keys(A.cardFrameLayout))num(A.cardFrameLayout,k,'assets.cardFrameLayout')}
+ // achievements (optional section). Ids under "list" are saved in players' files, so only shapes are checked here; flag names are checked by ach.js.
+ if(D.achievements!==undefined){const AC=D.achievements;
+  if(!isObj(AC)||!isObj(AC.list)||!isObj(AC.groups))out.push('achievements must have "groups" and "list" objects');
+  else for(const id of keys(AC.list)){if(id[0]==='_')continue;const a=AC.list[id],p='achievements.list.'+id;
+   if(!isObj(a)){out.push(p+' must be an object');continue}
+   if(!isStr(a.name)||!a.name)out.push(p+'.name is missing');if(!isStr(a.text))out.push(p+'.text is missing');
+   if(!(a.group in AC.groups))out.push(p+'.group is '+show(a.group)+' but must be one of: '+keys(AC.groups).join(', '));
+   const c=a.check,kinds=isObj(c)?['stat','best','collect','flag'].filter(k=>k in c):[];
+   if(kinds.length!==1){out.push(p+'.check needs exactly one of: stat, best, collect, flag');continue}
+   if(c.need!==undefined&&!(c.need==='all'&&c.collect)&&!(isNum(c.need)&&c.need>0))out.push(p+'.check.need must be a number above 0'+(c.collect?' or "all"':''));
+   if(c.collect){if(!['augs','void','augs+void','trophies','items','wonWith','bosses','weaponWins'].includes(c.collect))out.push(p+'.check.collect is '+show(c.collect)+', not something the game collects');
+    if(!['augments','void','allAugments','bosses','weapons','trophies','items'].includes(c.of))out.push(p+'.check.of is '+show(c.of)+', not a list in the data')}
+   if(c.values!==undefined&&!isObj(c.values))out.push(p+'.check.values must be an object in { }')}}
  return out;
 }
 if(typeof module!=='undefined')module.exports={validateGameData};

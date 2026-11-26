@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="cards.css">
 </head>
 <body>
-<!-- Page shell only. Load order: game-data.json -> validate.js -> core.js -> ui.js (see the loader script at the bottom).
+<!-- Page shell only. Load order: game-data.json -> validate.js -> core.js -> ach.js -> ui.js (see the loader script at the bottom).
      With #selftest on the address, selftest.js runs in place of ui.js.
      game-data-fallback.js is a safety copy of the data, used only if the page cannot read game-data.json. -->
 <div id="app">
@@ -72,11 +72,12 @@
       window.GAME_DATA=data;
       return load('core.js'+V).then(function(){
         if(CORE_PROBLEMS.length)return fail('The data and the code do not match',CORE_PROBLEMS,'Remove those entries from game-data.json, or add their code to core.js.');
-        return load((location.hash==='#selftest'?'selftest.js':'ui.js')+V);
+        if(location.hash==='#selftest')return load('selftest.js'+V);
+        return load('ach.js'+V).then(function(){return load('ui.js'+V)});
       });
     });
   }
-  var missing='Check that every file of the artifact was published: index.html, style.css, validate.js, core.js, ui.js, game-data.json.';
+  var missing='Check that every file of the artifact was published: index.html, style.css, validate.js, core.js, ach.js, ui.js, game-data.json.';
   fetch('game-data.json',{cache:'no-store'}).then(function(r){
     if(!r.ok)throw new Error('HTTP '+r.status);return r.text();
   }).then(function(txt){return boot(txt)},function(e){

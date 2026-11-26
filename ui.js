@@ -134,6 +134,92 @@ function pixelFrames(){
 }
 function loadPrefs(){try{const p=JSON.parse(localStorage.getItem('ricochet-rogue')||'{}');G.muted=!!p.muted;G.speed=[1,2,4,8].includes(p.speed)?p.speed:1;G.best=p.best||0;G.admin=!!p.admin&&!(DATA.admin&&DATA.admin.showToggle===false);G.statsOpen=p.statsOpen!==false;G.forceMotion=!!p.forceMotion;G.bdOpen=p.bdOpen!==false;if(p.light==='simple'||p.light==='full'){G.lightChosen=true;lightMode=p.light}}catch(e){}setMotion()}
 function savePrefs(){try{localStorage.setItem('ricochet-rogue',JSON.stringify({muted:G.muted,speed:G.speed,best:G.best,admin:G.admin,statsOpen:G.statsOpen,forceMotion:!!G.forceMotion,bdOpen:G.bdOpen!==false,light:G.lightChosen?lightMode:undefined}))}catch(e){}}
+/* ---------- Profile save ----------
+   One versioned record in localStorage ('rebound-save'), written silently, never asked about. It holds:
+     stats    lifetime numbers (admin runs never count), for the Settings page and for achievements later
+     seen     ids met across all runs: augments and Void augments owned, trophies taken, items used
+     unlocks  achievement id -> date unlocked (empty for now; reserved so achievements need no new save version)
+     run      the run in progress: saved between fights after every change, and again the moment a fight starts, so a reload
+              goes back into the same seeded fight with the same result (no retrying a lost fight).
+   Settings > Save code copies the whole record as text (RB1z.<deflated base64url>.<checksum>) and pastes one back.
+   A new field: add it to blankProfile() and fixProfile() fills it in old saves. A change that cannot be filled in: raise SAVE_V and
+   convert older saves at the top of fixProfile(). Sound, speed and lighting stay in the per-device prefs above, not in the save. */
+const SAVE_KEY='rebound-save',SAVE_V=1,SEEN=['augs','void','trophies','items','wonWith','shop','bought'];
+const STAT0={runsStarted:0,runsWon:0,deaths:0,fightsWon:0,bossesBeaten:0,eliteWins:0,kills:0,damage:0,bestHit:0,bestTier:0,goldEarned:0,goldSpent:0,augsSold:0};
+function blankProfile(){return{v:SAVE_V,created:Date.now(),saved:0,stats:Object.assign({},STAT0,{weapons:{},bosses:{}}),seen:{augs:[],void:[],trophies:[],items:[],wonWith:[],shop:[],bought:[]},unlocks:{},ach:{best:{},flags:{}},run:null}}
+/* Checks a parsed save and fills in anything missing. Returns null if it is not a Rebound save or is from a newer version. */
+function fixProfile(p){
+ const isO=o=>o&&typeof o==='object'&&!Array.isArray(o),N=x=>typeof x==='number'&&isFinite(x)&&x>=0?x:0;
+ if(!isO(p)||typeof p.v!=='number'||p.v<1||p.v>SAVE_V||!isO(p.stats))return null;
+ const q=blankProfile(),s=p.stats;q.created=N(p.created)||q.created;q.saved=N(p.saved);
+ for(const k in STAT0)q.stats[k]=N(s[k]);
+ if(isO(s.weapons))for(const w in s.weapons){const o=s.weapons[w];if(isO(o))q.stats.weapons[w]={runs:N(o.runs),wins:N(o.wins),best:N(o.best)}}
+ if(isO(s.bosses))for(const b in s.bosses)q.stats.bosses[b]=N(s.bosses[b]);
+ if(isO(p.seen))for(const k of SEEN)if(Array.isArray(p.seen[k]))q.seen[k]=[...new Set(p.seen[k].filter(x=>typeof x==='string'))];
+ if(isO(p.unlocks))for(const k in p.unlocks)if(N(p.unlocks[k]))q.unlocks[k]=p.unlocks[k];
+ if(isO(p.ach)){for(const k of['best','flags'])if(isO(p.ach[k]))for(const m in p.ach[k])if(N(p.ach[k][m]))q.ach[k][m]=p.ach[k][m]}   // achievements: unknown ids are kept, broken values dropped
+ if(isO(p.run)&&isO(p.run.run)&&['prep','trophy','fight','victory'].includes(p.run.phase))q.run={phase:p.run.phase,at:N(p.run.at),run:p.run.run};
+ return q;
+}
+let PROF=blankProfile(),runSaveT=0;
+function loadProfile(){
+ let p=null;try{p=fixProfile(JSON.parse(localStorage.getItem(SAVE_KEY)||'null'))}catch(e){}
+ PROF=p||blankProfile();
+ PROF.stats.bestTier=G.best=Math.max(G.best||0,PROF.stats.bestTier);   // older games kept only "best" in the prefs
+}
+function saveProfile(){PROF.saved=Date.now();PROF.data=DATA.version;try{localStorage.setItem(SAVE_KEY,JSON.stringify(PROF));return true}catch(e){return false}}
+/* The run in progress. phase: prep | trophy (between fights), fight (taken just before the fight starts), victory (the final boss beaten). */
+function saveRun(phase){clearTimeout(runSaveT);runSaveT=0;const run=G.run;if(!run)return;PROF.run={phase,at:Date.now(),run:JSON.parse(JSON.stringify(run))};saveProfile()}
+function saveRunSoon(){clearTimeout(runSaveT);runSaveT=setTimeout(()=>{runSaveT=0;if(G.run&&(G.phase==='prep'||G.phase==='trophy'))saveRun(G.phase)},300)}
+function dropRun(){clearTimeout(runSaveT);runSaveT=0;if(PROF.run){PROF.run=null;saveProfile()}}
+function flushSave(){if(runSaveT&&G.run&&(G.phase==='prep'||G.phase==='trophy'))saveRun(G.phase)}
+addEventListener('pagehide',flushSave);document.addEventListener('visibilitychange',()=>{if(document.hidden)flushSave()});
+/* Can this saved run be played with the current data? (A later update may have removed an augment it holds.) */
+function runUsable(r){
+ try{return!!(r&&r.enc&&r.shop&&WEAPONS[r.weapon]&&Array.isArray(r.augs)&&r.augs.every(a=>a&&AUG[a.id])&&(r.trophies||[]).every(id=>TROPHY[id])&&(r.void||[]).every(id=>AUG[id])
+  &&(r.bag||[]).every(x=>x&&(x.aug?AUG[x.aug]:ITEM[x.id]))&&(r.bosses||[]).every(id=>BOSS[id])&&(!r.enc.boss||BOSS[r.enc.boss])&&(r.enc.list||[]).every(k=>ENEMY[k]))}catch(e){return false}
+}
+function savedRun(){const s=PROF.run;return s&&runUsable(s.run)?s:null}
+/* Lifetime stats. Every hook skips admin runs. */
+const LS=()=>PROF.stats,wStat=w=>LS().weapons[w]||(LS().weapons[w]={runs:0,wins:0,best:0});
+function seenAdd(k,ids){const a=PROF.seen[k];for(const id of ids)if(id&&!a.includes(id))a.push(id)}
+function noteRunStart(run){if(run.admin)return;LS().runsStarted++;wStat(run.weapon).runs++}
+function noteFightStart(run){if(run.admin)return;seenAdd('augs',run.augs.map(a=>a.id));seenAdd('void',run.void||[]);seenAdd('trophies',run.trophies||[])}
+function noteItemsUsed(run){if(!run.admin)seenAdd('items',run.active||[])}
+function noteFightEnd(run,S,enc,won,pay){
+ if(run.admin)return;const s=LS();
+ s.kills+=S.kills||0;s.damage+=S.dmg||0;s.bestHit=Math.max(s.bestHit,S.bestHit||0);
+ if(!won){s.deaths++;return}
+ s.fightsWon++;if(pay)s.goldEarned+=pay.total||0;if(enc&&enc.elite)s.eliteWins++;
+ if(enc&&enc.boss){s.bossesBeaten++;s.bosses[enc.boss]=(s.bosses[enc.boss]||0)+1}
+}
+function noteBoss(run,tier,finalWin){if(run.admin)return;const w=wStat(run.weapon);w.best=Math.max(w.best,tier);LS().bestTier=Math.max(LS().bestTier,tier);if(finalWin){LS().runsWon++;w.wins++}}
+/* Shop spending and selling: called after a shop action with the gold before it. */
+function noteShop(run,gold0,act,ok){achShop(run,act,ok);if(!ok||!run||run.admin)return;if(run.gold<gold0)LS().goldSpent+=gold0-run.gold;if(act==='sell')LS().augsSold++}
+/* Save codes. Compressed with the browser's deflate when it has one (RB1z), plain otherwise (RB1). The checksum catches a cut or mistyped code. */
+const b64u={enc:b=>{let s='';for(let i=0;i<b.length;i+=0x8000)s+=String.fromCharCode.apply(null,b.subarray(i,i+0x8000));return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')},
+ dec:s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';const r=atob(s),b=new Uint8Array(r.length);for(let i=0;i<r.length;i++)b[i]=r.charCodeAt(i);return b}};
+const fnv=s=>{let h=0x811c9dc5;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return(h>>>0).toString(16).padStart(8,'0')};
+async function pipe(bytes,T){const st=new Blob([bytes]).stream().pipeThrough(new T('deflate-raw'));return new Uint8Array(await new Response(st).arrayBuffer())}
+async function makeCode(){
+ if(G.run&&(G.phase==='prep'||G.phase==='trophy'))saveRun(G.phase);
+ const json=JSON.stringify(PROF),raw=new TextEncoder().encode(json);let z='',body=raw;
+ if(window.CompressionStream){try{body=await pipe(raw,CompressionStream);z='z'}catch(e){body=raw}}
+ return'RB'+SAVE_V+z+'.'+b64u.enc(body)+'.'+fnv(json);
+}
+/* Reads a pasted code. Throws an Error whose message is shown to the player. */
+async function readCode(str){
+ const m=/^RB(\d+)(z?)\.([A-Za-z0-9_-]+)\.([0-9a-f]{8})$/.exec(String(str||'').replace(/\s+/g,''));
+ if(!m)throw new Error(TX.saveBadCode);
+ if(+m[1]>SAVE_V)throw new Error(TX.saveNewer);
+ let bytes;try{bytes=b64u.dec(m[3])}catch(e){throw new Error(TX.saveBadCode)}
+ if(m[2]){if(!window.DecompressionStream)throw new Error(TX.saveNoInflate);try{bytes=await pipe(bytes,DecompressionStream)}catch(e){throw new Error(TX.saveBadCode)}}
+ let json;try{json=new TextDecoder('utf-8',{fatal:true}).decode(bytes)}catch(e){throw new Error(TX.saveBadCode)}
+ if(fnv(json)!==m[4])throw new Error(TX.saveBadCode);
+ let p;try{p=fixProfile(JSON.parse(json))}catch(e){p=null}
+ if(!p)throw new Error(TX.saveBadCode);
+ return p;
+}
 
 /* Font files (assets.fonts.display and .body), registered under the family names in theme.fonts. Optional font descriptors per role come from
    theme.fonts.displayMetrics and bodyMetrics (ascentOverride and so on: Pixel Game needs them to sit centred in its line). A file that fails falls back to
@@ -262,18 +348,27 @@ function previewFight(){
  const run=G.run,pk=G.peek!=null&&G.peek!==run.stage?G.peek:null;
  G.S=newFight(pk==null?run:Object.assign({},run,{stage:pk,enc:encAt(run,pk)}),{preview:true,rsrc:previewSeed(run)});clearFx();
 }
-function begin(weapon){G.run=newRun(weapon,(Math.random()*2147483647)|0);audioOn();toPrep()}
+function begin(weapon){G.run=newRun(weapon,(Math.random()*2147483647)|0);noteRunStart(G.run);audioOn();toPrep();saveRun(G.phase)}   // a new run replaces any saved one
+/* Continue the saved run: back to its shop, or straight into the fight it was starting (same seed, so the same fight). */
+function resumeRun(){
+ const sv=savedRun();if(!sv){dropRun();render();return}
+ const r=sv.run;G.run=r;audioOn();
+ try{if(r.plan&&r.planTier===r.tier&&r.plan[r.stage])r.enc=r.plan[r.stage];
+  if(sv.phase==='fight'&&!r.market){overlay.hidden=true;startFight()}else{if(sv.phase==='victory')startEndless(r);toPrep()}}
+ catch(e){G.run=null;dropRun();toTitle()}
+}
 function toPrep(){
  const run=G.run;overlay.hidden=true;
  G.phase=run.pending?'trophy':'prep';G.peek=null;G.view='shop';previewFight();render();
 }
-function startFight(){const run=G.run;if(run.market)return;G.peek=null;G.S=newFight(run,{juice:true});G.phase='fight';G.paused=false;lastN=0;clearFx();audioOn();render()}
+function startFight(){const run=G.run;if(run.market)return;G.peek=null;noteFightStart(run);saveRun('fight');G.S=newFight(run,{juice:true});noteItemsUsed(run);achFightStart(run,G.S);G.phase='fight';G.paused=false;lastN=0;clearFx();audioOn();render()}
 function endFight(){
- const S=G.S,run=G.run;G.sheetId=(G.sheetId||0)+1;   // a new recap sheet: type it out once
+ const S=G.S,run=G.run,enc=run.enc;G.sheetId=(G.sheetId||0)+1;   // a new recap sheet: type it out once
  if(S.done==='win'){G.pay=payout(run,S);G.wasBoss=run.stage===2;G.lastBoss=run.enc.boss;G.finalWin=G.wasBoss&&run.tier===RULES.run.tiersToWin&&!run.endless;
   if(G.wasBoss&&run.tier>G.best&&!run.admin){G.best=run.tier;savePrefs()}
-  advance(run);G.phase=G.finalWin?'victory':'payout';play('coin')}
- else{G.phase='over'}
+  noteFightEnd(run,S,enc,true,G.pay);if(G.wasBoss)noteBoss(run,run.tier,G.finalWin);achFightEnd(run,S,enc,true,G.finalWin);
+  advance(run);G.phase=G.finalWin?'victory':'payout';play('coin');saveRun(G.finalWin?'victory':run.pending?'trophy':'prep')}   // the next shop is saved already
+ else{G.phase='over';noteFightEnd(run,S,enc,false);achFightEnd(run,S,enc,false,false);PROF.run=null;saveProfile()}
  render();
 }
 function clearFx(){parts=[];floats=[];rings=[];zaps=[];cracks=[];trail=[];shake=0;G.hold=0;if(typeof shapeMem!=='undefined')shapeMem.clear();if(typeof Impact!=='undefined')Impact.stop()}
@@ -282,9 +377,19 @@ function clearFx(){parts=[];floats=[];rings=[];zaps=[];cracks=[];trail=[];shake=
 /* Every button carries data-act. One listener handles them all. */
 document.addEventListener('click',e=>{
  const b=e.target.closest('[data-act]');if(!b||b.disabled)return;
- const act=b.dataset.act,i=+b.dataset.i,run=G.run;let ok=true,refocus=null;   // refocus: a selector to focus after the redraw, so keyboard users keep their place
+ const act=b.dataset.act,i=+b.dataset.i,run=G.run,gold0=run?run.gold:0;let ok=true,refocus=null;   // refocus: a selector to focus after the redraw, so keyboard users keep their place
  switch(act){
   case'weapon':begin(b.dataset.w);return;
+  case'resume':resumeRun();return;
+  case'settings':openSettings();return;
+  case'ach':openAch();return;
+  case'ach-close':closeAch();return;
+  case'ach-tab':G.achTab=b.dataset.v;renderAch();return;
+  case'set-close':closeSettings();return;
+  case'set-copy':copyCode();return;
+  case'set-check':checkCode();return;
+  case'set-import':importCode();return;
+  case'set-cancel':G.importing=null;renderSettings();return;
   case'fight':if(G.phase==='prep')startFight();return;
   case'view':G.view=b.dataset.v==='arena'?'arena':'shop';render();return;
   case'peek':if(G.phase!=='prep'||!run)return;{const k=+b.dataset.i;if(k<run.stage||k>2)return;G.peek=k===run.stage?null:k;previewFight();render();
@@ -294,8 +399,8 @@ document.addEventListener('click',e=>{
   case'tune':ok=buyTune(run,i);break;
   case'item':ok=buyItem(run,i);break;
   case'item-use':if(run.bag[i]&&run.bag[i].aug){ok=unbagAug(run,i);if(ok)refreshPreview();break}   // a bagged augment: into a free socket
-   if(run.bag[i]&&run.bag[i].id==='ticket'){ok=useTicket(run,i);break}   // Free Shop Ticket: this shop costs nothing
-   if(run.bag[i]&&run.bag[i].id==='crystal'){ok=openMarket(run,i);if(ok){G.sheetId=null;play('coin')}break}ok=toggleItem(run,i);break;
+   if(run.bag[i]&&run.bag[i].id==='ticket'){ok=useTicket(run,i);if(ok)achUsed(run,'ticket');break}   // Free Shop Ticket: this shop costs nothing
+   if(run.bag[i]&&run.bag[i].id==='crystal'){ok=openMarket(run,i);if(ok){achUsed(run,'crystal');G.sheetId=null;play('coin')}break}ok=toggleItem(run,i);break;
   case'void-pick':ok=pickVoid(run,b.dataset.id);if(ok)refreshPreview();break;
   case'item-sell':ok=sellItem(run,i);break;
   case'reroll':ok=reroll(run);break;
@@ -307,7 +412,7 @@ document.addEventListener('click',e=>{
   case'continue':toPrep();return;
   case'endless':startEndless(run);toPrep();return;   // +1 socket past the cap
   case'trophy':pickTrophy(run,b.dataset.id);play('coin');toPrep();return;
-  case'title':toTitle();return;
+  case'title':dropRun();toTitle();return;   // New run after a win or a loss: the run is over
   case'speed':G.speed=+b.dataset.v;savePrefs();renderCtl();{const n=$('#adm-note');if(n)n.textContent=impactNote()}return;
   case'pause':G.paused=!G.paused;renderCtl();return;
   case'light':lightMode=lightMode==='full'?'simple':'full';G.lightChosen=true;flashes=[];savePrefs();renderCtl();return;
@@ -325,12 +430,15 @@ document.addEventListener('click',e=>{
   case'adm-win':if(G.phase==='fight'&&G.S&&!G.S.done){run.admin=true;for(const q of G.S.balls)if(q.team===1)q.alive=false;G.S.done='win'}return;
   case'adm-impact':{const l=(IMPCFG.levels||[])[i],p=G.S&&G.S.player;if(l){audioOn();Impact.trigger({level:l,x:p?p.x:AW/2,y:p?p.y:AH/2},true);const n=$('#adm-note');if(n)n.textContent=impactNote()}return}
  }
+ noteShop(run,gold0,act,ok);
  audioOn();if(!QUIET_ACTS[act])play(ok?'coin':'deny');   // buying and selling make no sound
  if(ok&&G.phase==='prep'&&(act==='buy'||act==='tune'||act==='sell'||act==='bag-aug'))refreshPreview();
  render();
  if(refocus){const el=$(refocus);if(el)el.focus({preventScroll:true})}
 });
 document.addEventListener('keydown',e=>{
+ if(G.settingsOpen){if(e.key==='Escape'){e.preventDefault();closeSettings()}return}
+ if(G.achOpen){if(e.key==='Escape'){e.preventDefault();closeAch()}return}   // so does the Achievements panel   // the Settings panel takes the keys while open
  if(e.target.closest('input,textarea'))return;
  // a focused owned card in the shop: Delete or Backspace asks to sell, and again (or Enter on the button) confirms; Escape cancels
  const card=G.phase==='prep'&&e.target.closest('li.aug[data-drag]');
@@ -532,6 +640,8 @@ function titleLeft(){return `<section class="card how"><h3>${TX.howTitle}</h3><p
 function titlePanel(){
  let h=`<section class="card hero"><h1>${TX.heroHeadline}</h1>${TX.heroBody?`<p>${t('heroBody',{tiers:RULES.run.tiersToWin})}</p>`:''}
   ${G.best?`<p class="best">${t('bestRun',{tier:G.best})}</p>`:''}</section>`;
+ {const sv=savedRun();if(sv){const r=sv.run,W=WEAPONS[r.weapon];   // the saved run: Continue, above the weapons (picking a weapon starts a new run instead)
+  h+=`<section class="card resume"><button class="go" data-act="resume" data-primary>${TX.continueRun}</button><div><b>${W.name}</b><span>${sv.phase==='victory'?TX.continueEndless:tpl(TX.ballBoxNote,{tier:r.tier,stage:stageName(r.stage)})}</span><small>${TX.continueNote}</small></div></section>`}}
  if(G.assetErrors.length)h+=`<section class="card warn"><h3>Some files did not load</h3><p>The game is using its built-in look for these. Check the paths in game-data.json:</p><ul>${G.assetErrors.map(s=>`<li>${s}</li>`).join('')}</ul></section>`;
  h+=`<section class="card"><h3>${TX.pickWeapon} <span>${TX.pickWeaponHint}</span></h3><div class="weapons">`;
  for(const k of Object.keys(WEAPONS)){const w=WEAPONS[k];
@@ -655,10 +765,10 @@ function runStats(run,S){
 /* Rebuilds the side panel, header chips and overlay for the current phase. Call after any state change. */
 function render(){
  const run=G.run,keep=side.scrollTop,keepL=left.scrollTop,keepV=shopview.scrollTop,ph=G.phase;
- document.body.dataset.phase=ph;applyTerms();
+ document.body.dataset.phase=ph;applyTerms();if(run&&(ph==='prep'||ph==='trophy'))saveRunSoon();   // autosave the shop after every change
  let L='',R='';
  if(ph==='title'){L=titleLeft();R=titlePanel()}
- else if(ph==='prep'){L=statBlock(run)+readoutHtml()+ballBox(run);R=nextCard(run,'prep')+adminCard(run)+augList(run,'prep')}
+ else if(ph==='prep'){achShopSeen(run);L=statBlock(run)+readoutHtml()+ballBox(run);R=nextCard(run,'prep')+adminCard(run)+augList(run,'prep')}
  else if(ph==='trophy'){L=statBlock(run)+readoutHtml()+ballBox(run);R=nextCard(run,'x')+augList(run,'x')}
  else{L=fightBall(run)+readoutHtml()+ballBox(run);R=fightPanel(run)}
  left.innerHTML=L;side.innerHTML=R;
@@ -702,9 +812,20 @@ function augCard(o){
    <div class="tags ac-clip"><span class="tg" data-tip="${esc(TX.tagTip||'')}">${rn} · ${d.tags.join(' · ')}</span>${o.notes||''}</div>
   </div>${o.foot||''}</div></${o.tag}>`;
 }
+/* The Unlocks tab's stand-in for an augment not found yet: the Common card, grayed, with a pixel question mark and ??? (no tilt, no hints). */
+const UNK_ART=(()=>{const g=['...oooooo...','..oqqqqqqo..','.oqqooooqqo.','.oqo....oqo.','..o....oqqo.','......oqqo..','.....oqqo...','.....oqo....','......o.....','.....ooo....','.....oqo....','.....ooo....'];
+ let r='';g.forEach((row,y)=>[...row].forEach((c,x)=>{if(c!=='.')r+=`<rect x="${x}" y="${y}" width="1" height="1" class="${c==='q'?'uq':'uo'}"/>`}));
+ return`<svg class="unk-q" viewBox="0 0 12 12" aria-hidden="true" shape-rendering="crispEdges">${r}</svg>`})();
+function unknownCard(extra){
+ const frame=(AS.images.cardFrames||{})[RAR[0]];
+ return `<div class="acard offer c0${frame?' framed':''} un-unk" aria-label="???"${frame?` style="--card-frame:url('${esc(frame)}');${FRAME_VARS}"`:''}>
+  ${frame?'<span class="ac-frame" aria-hidden="true"></span>':''}
+  <div class="ac-art">${UNK_ART}</div>
+  <div class="ac-plate"><div class="ac-body"><div class="aug-h"><b class="ac-name">???</b></div><p class="ac-text">???</p></div>${extra||''}</div></div>`;
+}
 /* Text that did not fit on a card (class ac-clip) gets its full wording as a hint, followed by data-tip-extra. Runs after the side panel is rebuilt or resized. */
 function fixTips(){
- for(const el of document.querySelectorAll('#side .ac-clip,#shopview .ac-clip,#left .ac-clip,#overlay .ac-clip')){
+ for(const el of document.querySelectorAll('#side .ac-clip,#shopview .ac-clip,#left .ac-clip,#overlay .ac-clip,#achpanel .ac-clip')){
   const cut=el.scrollHeight>el.clientHeight+1||el.scrollWidth>el.clientWidth+1,extra=el.getAttribute('data-tip-extra')||'';
   const tip=(cut?el.textContent.trim().replace(/\s+/g,' ')+(extra?' ':''):'')+extra;
   if(tip)el.setAttribute('data-tip',tip);else el.removeAttribute('data-tip')}
@@ -767,12 +888,71 @@ document.documentElement.addEventListener('pointerleave',()=>tiltOff());
 window.addEventListener('blur',()=>tiltOff());
 document.addEventListener('scroll',()=>tiltOff(),true);
 
+/* ---------- Settings: lifetime stats and save codes ----------
+   A Settings button in the header opens this panel (outside the arena, over the whole page). Opening it pauses a fight; closing it resumes.
+   Copy save code: the whole profile save as text. Load a save code: checked first, then a summary and one more click before it replaces anything. */
+function settingsSetup(){
+ const ctl=$('.ctl');if(ctl&&!$('#settings-btn')){const b=document.createElement('button');b.id='settings-btn';b.dataset.act='settings';b.setAttribute('aria-haspopup','dialog');b.textContent=TX.settingsButton;ctl.insertBefore(b,$('#admin'))}
+ if(!$('#settings')){const m=document.createElement('div');m.id='settings';m.className='modal';m.hidden=true;document.body.appendChild(m);
+  m.addEventListener('click',e=>{if(e.target===m)closeSettings()})}   // a click outside the panel closes it
+}
+function openSettings(){
+ G.settingsOpen=true;G.importing=null;G.setMsg='';G.setErr='';G.setCode='';
+ G.setPaused=G.phase==='fight'&&!G.paused;if(G.setPaused){G.paused=true;renderCtl()}
+ flushSave();renderSettings();$('#settings').hidden=false;const c=$('#settings [data-act="set-close"]');if(c)c.focus({preventScroll:true});
+}
+function closeSettings(){
+ G.settingsOpen=false;G.importing=null;$('#settings').hidden=true;
+ if(G.setPaused&&G.phase==='fight'){G.paused=false;renderCtl()}G.setPaused=false;
+ const b=$('#settings-btn');if(b)b.focus({preventScroll:true});
+}
+function renderSettings(){
+ const m=$('#settings');if(!m)return;const keepIn=$('#set-in')?$('#set-in').value:'',s=PROF.stats,sv=savedRun();
+ const cell=(k,v)=>`<div><dt>${k}</dt><dd>${v}</dd></div>`,when=PROF.saved?new Date(PROF.saved).toLocaleString():'';
+ let h=`<div class="sheet settings" role="dialog" aria-modal="true" aria-labelledby="set-title"><div class="eyebrow">${TX.settingsEyebrow}</div><h2 id="set-title">${TX.settingsTitle}</h2>
+  <h4 class="set-sub">${TX.lifetimeTitle}</h4><dl class="stats">${cell(TX.lifeRuns,fmt(s.runsStarted))+cell(TX.lifeWins,fmt(s.runsWon))+cell(TX.lifeBest,s.bestTier?t('lifeBestTier',{tier:s.bestTier}):'–')+cell(TX.lifeBosses,fmt(s.bossesBeaten))+cell(TX.statKills,fmt(s.kills))+cell(TX.statBestHit,fmt(s.bestHit))}</dl>
+  ${when?`<p class="set-note">${t('saveLast',{when})}</p>`:''}
+  <h4 class="set-sub">${TX.saveCodeTitle}</h4><p>${TX.saveCodeBody}</p>
+  <div class="row"><button data-act="set-copy">${TX.saveCopy}</button><span class="set-msg" role="status">${G.setMsg||''}</span></div>
+  ${G.setCode?`<textarea id="set-out" class="code" rows="3" readonly aria-label="${esc(TX.saveCodeTitle)}">${G.setCode}</textarea>`:''}
+  <h4 class="set-sub">${TX.loadCodeTitle}</h4>`;
+ if(G.importing){const p=G.importing,r=p.run&&runUsable(p.run.run)?p.run.run:null;
+  h+=`<div class="set-confirm"><p>${t('loadSummary',{runs:fmt(p.stats.runsStarted),wins:fmt(p.stats.runsWon),best:p.stats.bestTier?t('lifeBestTier',{tier:p.stats.bestTier}):'–'})}${r?' '+t('loadSummaryRun',{weapon:WEAPONS[r.weapon].name,tier:r.tier}):''}</p>
+   <p class="warn-line">${G.run||sv?TX.loadWarnRun:TX.loadWarn}</p>
+   <div class="row"><button class="go" data-act="set-import">${TX.loadReplace}</button><button data-act="set-cancel">${TX.loadCancel}</button></div></div>`}
+ else h+=`<textarea id="set-in" class="code" rows="3" placeholder="${esc(TX.loadPlaceholder)}" aria-label="${esc(TX.loadCodeTitle)}" spellcheck="false" autocomplete="off"></textarea>
+  <div class="row"><button data-act="set-check">${TX.loadCheck}</button><span class="set-err" role="alert">${G.setErr||''}</span></div>`;
+ h+=`<div class="row end"><button class="go back" data-act="set-close">${TX.settingsClose}</button></div></div>`;
+ m.innerHTML=h;const ti=$('#set-in');if(ti)ti.value=keepIn;
+}
+async function copyCode(){
+ G.setMsg='';let code;try{code=await makeCode()}catch(e){G.setMsg=TX.saveCopyFail;renderSettings();return}
+ G.setCode=code;let ok=false;
+ try{if(navigator.clipboard&&navigator.clipboard.writeText){await navigator.clipboard.writeText(code);ok=true}}catch(e){}
+ renderSettings();const out=$('#set-out');if(out){out.focus({preventScroll:true});out.select()}
+ if(!ok){try{ok=document.execCommand('copy')}catch(e){}}   // older browsers, or a frame that blocks the clipboard
+ G.setMsg=ok?TX.saveCopied:TX.saveCopyManual;const msg=$('#settings .set-msg');if(msg)msg.textContent=G.setMsg;
+}
+async function checkCode(){
+ const v=($('#set-in')||{}).value||'';G.setErr='';
+ if(!v.trim()){G.setErr=TX.saveEmpty;renderSettings();return}
+ try{G.importing=await readCode(v)}catch(e){G.setErr=e.message||TX.saveBadCode}
+ renderSettings();const f=$('#settings [data-act="set-import"]')||$('#set-in');if(f)f.focus({preventScroll:true});
+}
+function importCode(){
+ const p=G.importing;if(!p)return;G.importing=null;
+ clearTimeout(runSaveT);runSaveT=0;PROF=p;saveProfile();ACH.achReset();
+ G.best=PROF.stats.bestTier;savePrefs();G.setCode='';G.setErr='';G.setPaused=false;
+ G.setMsg=TX.saveImported;toTitle();renderSettings();
+ const c=$('#settings [data-act="set-close"]');if(c)c.focus({preventScroll:true});
+}
+
 /* ---------- restart and drag to reorder ---------- */
 /* Restart: ends the run and goes back to the character select screen. The header button asks once more before it acts; holding R does it without asking. */
 const HOLD_R=(RULES.feel.restartHoldSeconds||.7)*1000;
 function doRestart(){
  if(!G.run)return;
- G.restartArmed=false;G.holdR=0;clearTimeout(G.restartTimer);
+ dropRun();G.restartArmed=false;G.holdR=0;clearTimeout(G.restartTimer);
  toTitle();   // back to the character select screen
 }
 /* Called every frame: fills the Restart button while R is held and restarts when the hold completes. */
@@ -844,10 +1024,10 @@ function endDrag(e,cancel){
  if(!drag||(e&&e.pointerId!==drag.id))return;
  const d=drag,bin=$('#sellbin'),bagEl=$('#bagbin');drag=null;document.body.classList.remove('drag-active','drag-offer');if(d.ghost)d.ghost.parentNode.removeChild(d.ghost);if(d.tag)d.tag.parentNode.removeChild(d.tag);if(d.btag)d.btag.parentNode.removeChild(d.btag);
  if(bagEl)bagEl.classList.remove('ok','armed');
- if(d.on&&!cancel&&d.bag&&(d.offer!=null?bagAug(G.run,d.offer):bagOwned(G.run,d.i))){refreshPreview();render();return}   // into the bag
+ if(d.on&&!cancel&&d.bag){const g0=G.run.gold;if(d.offer!=null?bagAug(G.run,d.offer):bagOwned(G.run,d.i)){noteShop(G.run,g0,'bag-aug',true);refreshPreview();render();return}}   // into the bag
  if(d.offer!=null){if(d.opened)shopview.hidden=G.view==='arena';d.row.classList.remove('drag-src');return}
  if(d.on&&!cancel&&d.sell){const r=(bin||d.row).getBoundingClientRect();
-  if(sellAug(G.run,d.i)){sellFx(r.left+r.width/2,r.top+r.height/2);refreshPreview();render();return}}
+  if(sellAug(G.run,d.i)){noteShop(G.run,G.run.gold,'sell',true);sellFx(r.left+r.width/2,r.top+r.height/2);refreshPreview();render();return}}
  if(d.on&&!cancel&&d.to!=null&&moveAugTo(G.run,d.i,d.to)){audioOn();play('coin');render();return}
  d.row.classList.remove('drag-src');if(bin)bin.classList.remove('armed');if(d.opened)shopview.hidden=G.view==='arena';for(const r of dragRows())r.classList.remove('drop-above','drop-below');
 }
@@ -1039,6 +1219,7 @@ function drain(S){
    if(!reduce&&!S.demo&&!S.preview)shake=Math.max(shake,e.shake||RULES.feel.maxShake)}
   else if(e.k==='streak')floats.push({x:e.x,y:e.y-26,s:tpl(TX.chainStreak||'Chain ×{n}',{n:e.n}),c:TH.page.gold,l:.9,m:.9,z:Math.min(22,11+e.n)});   // Newton's Cradle chains
   else if(e.k==='eat')floats.push({x:AW/2,y:AH*.2,s:tpl(TX.ateText||'{by} ate {name}',{by:e.by,name:e.name})+'  +×'+num(e.gain),c:TH.page.gold,l:2.2,m:2.2,z:13.333,body:true,still:true});   // Maw
+  else if(e.k==='miss')floats.push({x:e.x+(Math.random()-.5)*14,y:e.y-2,s:TX.missText||'Miss',c:'#a99bc4',l:.6,m:.6,z:10});   // Snake Eyes
   else if(e.k==='spark'){for(let i=0;i<5;i++){const a=Math.random()*TAU,v=60+Math.random()*120;parts.push({x:e.x,y:e.y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,l:.22,m:.22,c:TH.effects.spark,r:1.2})}}
  }
  S.fx.length=0;
@@ -1414,6 +1595,7 @@ function frame(ts){
    while(acc>=H&&n<480){acc-=H;n++;if(S.freeze>0&&sp<=2&&!reduce){S.freeze-=H;continue}S.freeze=0;step(S,H);if(S.done)break;if(S.hold){S.hold=false;acc=0;break}}
    if(n>=480)acc=0}
   drain(S);
+  if(G.phase==='fight'&&!S.done&&G.run)achTick(G.run,S);   // achievements count up live
   if(G.phase==='fight'&&S.done&&G.hold<=0){acc=0;endFight()}
   if(G.phase==='title'&&S.done){G.demoWait+=dt;if(G.demoWait>1.6){G.demoWait=0;startDemo()}}
  }
@@ -1445,9 +1627,12 @@ cv.addEventListener('click',e=>{
 });
 if(window.ResizeObserver)new ResizeObserver(fit).observe($('.stage'));
 
+/* Achievements (ach.js). */
+const ACH=makeAchievements({G,TX,$,esc,fmt,play,renderCtl,closeSettings:()=>closeSettings(),saveProfile:()=>saveProfile(),seenAdd:(k,ids)=>seenAdd(k,ids),prof:()=>PROF,icon:(g,id)=>icon(g,id),augCard:o=>augCard(o),unknownCard:x=>unknownCard(x),fixTips:()=>fixTips()});
+const {achShopSeen,achSetup,achBadge,openAch,closeAch,renderAch,achEvaluate,achFightStart,achFightEnd,achTick,achShop,achUsed}=ACH;
 /* data is the last snapshot when the page is hot-swapped to a new version, or {} on a fresh load. */
 function start(data){
- loadPrefs();applyTheme();loadAssets();
+ loadPrefs();loadProfile();applyTheme();loadAssets();settingsSetup();achSetup();
  const r=data&&data.run,usable=r&&r.enc&&r.shop&&WEAPONS[r.weapon]&&r.augs.every(a=>AUG[a.id])&&r.trophies.every(id=>TROPHY[id]);
  if(usable){G.run=r;try{if(r.pending){r.pending=r.pending.filter(id=>TROPHY[id]);if(!r.pending.length)r.pending=null}if(r.plan&&r.planTier===r.tier&&r.plan[r.stage])r.enc=r.plan[r.stage];else planTier(r);rollShop(r);fit();toPrep()}catch(e){fit();toTitle()}}else{fit();toTitle()}
  window.GAME_STARTED=true;
