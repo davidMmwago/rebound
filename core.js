@@ -811,6 +811,7 @@ const TROPHY_CODE={
  engine:{stats(t,S,P,v){P.spd*=1+v.percent/100;P.spin*=1+v.percent/100}},
  hide:{stats(t,S,P,v){P.hp+=v.hp;P.armor+=v.armor}},
  edge:{stats(t,S,P,v){P.mult+=v.mult}},
+ might:{stats(t,S,P,v){P.pow+=v.power}},   // Strong Arm: flat Power
  tonic:{stats(t,S,P,v){P.crit+=v.critPercent/100;P.regen+=v.regen}},
  pack:{onStart(t,S,x,v){for(let i=0;i<v.count;i++)spawnMini(S);return true}},
  /* Legendary trophies ("legendary": true in the data): offered only after a boss in endless mode. many: can be taken again. Gold, the ticket,
@@ -820,6 +821,7 @@ const TROPHY_CODE={
  engineL:{stats(t,S,P,v){P.spd*=1+v.percent/100;P.spin*=1+v.percent/100}},
  hideL:{stats(t,S,P,v){P.hp+=v.hp;P.armor+=v.armor}},
  edgeL:{stats(t,S,P,v){P.mult+=v.mult}},
+ mightL:{stats(t,S,P,v){P.pow+=v.power}},   // Titan Grip
  tonicL:{stats(t,S,P,v){P.crit+=v.critPercent/100;P.regen+=v.regen}},
  packL:{onStart(t,S,x,v){for(let i=0;i<v.count;i++)spawnMini(S);return true}},
 };

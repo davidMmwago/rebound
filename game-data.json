@@ -8,7 +8,7 @@
     "You can delete a whole augment, enemy or boss to remove it from the game. Adding a new enemy or boss works from this file alone. Adding a new augment or trophy also needs code.",
     "Keys that start with an underscore are notes for humans and are ignored by the game."
   ],
-  "version": 52, "build": "20261130133200",
+  "version": 52, "build": "20261130134827",
 
   "rules": {
     "_note": "Distances are in arena units (the arena is 'arena.size' units wide). Speeds are units per second. Spin is radians per second (6.28 is one full turn a second).",
@@ -708,6 +708,7 @@
     "engine": { "name": "Twin Engines", "text": "+{percent}% Speed and Spin.", "weaponName": { "fists": "Light Feet", "bow": "Swift Volley" }, "weaponText": { "fists": "+{percent}% Speed.", "bow": "+{percent}% Speed and Attack Speed." }, "values": { "percent": 15 } },
     "hide": { "name": "Thick Hide", "text": "+{hp} Max HP. +{armor} Armor.", "values": { "hp": 40, "armor": 4 } },
     "edge": { "name": "Honed Edge", "text": "+{mult} Mult.", "values": { "mult": 0.5 } },
+    "might": { "name": "Strong Arm", "text": "+{power} Power.", "values": { "power": 5 } },
     "weak": { "name": "Weak Spot", "text": "Enemies have -{percent}% HP.", "values": { "percent": 15 } },
     "recycle": { "name": "Pawn Ticket", "text": "Augments sell at full price.", "values": {} },
     "taste": { "name": "Rare Taste", "text": "Rare, Epic and Legendary augments appear ×{mult} as often.", "values": { "mult": 2 } },
@@ -725,6 +726,7 @@
     "engineL": { "legendary": true, "name": "Jet Engines", "text": "+{percent}% Speed and Spin.", "weaponName": { "fists": "Lightning Feet", "bow": "Storm Volley" }, "weaponText": { "fists": "+{percent}% Speed.", "bow": "+{percent}% Speed and Attack Speed." }, "values": { "percent": 45 } },
     "hideL": { "legendary": true, "name": "Dragon Hide", "text": "+{hp} Max HP. +{armor} Armor.", "values": { "hp": 150, "armor": 10 } },
     "edgeL": { "legendary": true, "name": "Razor Edge", "text": "+{mult} Mult.", "values": { "mult": 2 } },
+    "mightL": { "legendary": true, "name": "Titan Grip", "text": "+{power} Power.", "values": { "power": 20 } },
     "weakL": { "legendary": true, "name": "Fatal Flaw", "text": "Enemies have -{percent}% HP.", "values": { "percent": 35 } },
     "recycleL": { "legendary": true, "name": "Pawn Shop", "text": "Augments sell for {percent}% of their price.", "values": { "percent": 150 } },
     "tasteL": { "legendary": true, "name": "Exquisite Taste", "text": "Rare, Epic and Legendary augments appear ×{mult} as often.", "values": { "mult": 4 } },
@@ -935,7 +937,7 @@
     "consumableTag": "Single Use", "consumableTip": "Single Use: click to activate at the start of the next fight.",
     "tagTip": "Tags: the families this augment belongs to.",
     "tagsTitle": "Tags", "eventsTitle": "This fight", "capTip": "Cap: the most this stat can be. Past it the extra is overflow.",
-    "noCap": "/∞", "loading": "Loading", "ballWeaponsTip": "{n} {weapons}", "weaponOne": "weapon", "statsAdded": "Stats added", "statsPerHit": "{v} {stat} per hit", "statsPerHitRange": "{v} {stat} per hit on average, up to {max}", "statsOnHits": "({n} of {all} hits)", "statsMax": "(max {v})", "statsGained": "gained {v} {stat}", "statsUpTo": "up to {v} {stat}", "statNamesExtra": { "blades": "Weapons", "volley": "Volley", "critMult": "Crit multiplier", "size": "Size", "projBounce": "Projectile bounces", "bounceX": "Bounce count", "poisonX": "Poison damage", "burnX": "Burn damage", "frozenX": "Damage to Frozen" },
+    "noCap": "/∞", "showMore": "Show more", "showLess": "Show less", "loading": "Loading", "ballWeaponsTip": "{n} {weapons}", "weaponOne": "weapon", "statsAdded": "Stats added", "statsPerHit": "{v} {stat} per hit", "statsPerHitRange": "{v} {stat} per hit on average, up to {max}", "statsOnHits": "({n} of {all} hits)", "statsMax": "(max {v})", "statsGained": "gained {v} {stat}", "statsUpTo": "up to {v} {stat}", "statNamesExtra": { "blades": "Weapons", "volley": "Volley", "critMult": "Crit multiplier", "size": "Size", "projBounce": "Projectile bounces", "bounceX": "Bounce count", "poisonX": "Poison damage", "burnX": "Burn damage", "frozenX": "Damage to Frozen" },
     "condTag": "conditional", "missText": "Miss", "snakeEyesNote": "+{bonus} Crit multiplier. Hits that don't Crit miss", "condNote": "(+{v}): extra when its conditional bonuses apply.", "baseLabel": "Base", "bossesBeaten": "Bosses beaten", "gainedFight": "this fight", "chilledLabel": "Chilled", "fistSpeedNote": "body hits, from Speed above base", "capLabel": "Cap", "cappedAt": "capped at {cap} ({over} over)", "adminLabel": "Admin", "multOrder": "+Mult adds first, then ×Mult multiplies, top socket to bottom.", "hitTip": "Power × Mult: what one hit deals before Crits and enemy Armor.", "condReasons": {"weaponHits": "weapon hits", "afterBounces": "after bounces", "afterContact": "after touching an enemy", "atArmorCap": "hits taken at the Armor Cap", "everyN": "every few hits", "thisFight": "grows each hit this fight", "moreReach": "Reach above your weapon's", "moreSpeed": "Speed above your weapon's", "mawEats": "eats the augment below at fight start", "overflow": "needs Overflow", "perBounce": "grows with bounces this fight", "perMini": "grows with Minis", "lowHp": "grows as your HP drops", "perCollision": "grows with Collisions this fight", "topEvent": "grows with your most frequent event", "bonusWeapon": "needs a bonus weapon", "perStatus": "grows with Statuses applied", "afterBounce": "just after a bounce", "combo": "hits in quick succession", "outnumbered": "while outnumbered", "perPoison": "Poison on the target", "perBurn": "Burn on the target", "knocked": "enemies knocked a moment ago", "frozen": "Frozen enemies", "farHits": "weapon hits far from your ball", "bossCrits": "Crits on bosses", "moreSize": "Size above normal", "goldHeld": "gold held", "perHit": "grows with hits this fight"},
     "eightShielded": "Invulnerable", "lockOff": "Lock", "lockOn": "Locked", "lockKept": "Kept", "lockTip": "Lock: this shop comes back after the next fight instead of a new one. Each shop can be kept once.", "lockKeptTip": "Kept from the last fight. It can't be locked again.", "armorCapTip": "Armor: flat damage taken off every hit you take. It never takes off more than {cap}% of one hit.", "armorCap": "max {cap}%", "armorNoCap": "no max",
     "viewShop": "Shop", "viewArena": "Warm-up",

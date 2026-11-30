@@ -132,8 +132,8 @@ function pixelFrames(){
  for(const k of Object.keys(DATA.tuneUps)){const c=k[0]!=='_'&&DATA.tuneUps[k]&&DATA.tuneUps[k].color;if(c){set('tu-'+k,{fill:mixHex(P.panel2,c,TH.tuneHue==null?.14:TH.tuneHue),pad:1});PXF['tu-'+k]=1}}   // a faint hue per stat (theme.tuneHue, default 0.14)
  pixelButtons();
 }
-function loadPrefs(){try{const p=JSON.parse(localStorage.getItem('ricochet-rogue')||'{}');G.muted=!!p.muted;G.speed=[1,2,4,8].includes(p.speed)?p.speed:1;G.best=p.best||0;G.admin=!!p.admin&&!(DATA.admin&&DATA.admin.showToggle===false);G.statsOpen=p.statsOpen!==false;G.forceMotion=!!p.forceMotion;G.bdOpen=p.bdOpen!==false;if(p.light==='simple'||p.light==='full'){G.lightChosen=true;lightMode=p.light}}catch(e){}setMotion()}
-function savePrefs(){try{localStorage.setItem('ricochet-rogue',JSON.stringify({muted:G.muted,speed:G.speed,best:G.best,admin:G.admin,statsOpen:G.statsOpen,forceMotion:!!G.forceMotion,bdOpen:G.bdOpen!==false,light:G.lightChosen?lightMode:undefined}))}catch(e){}}
+function loadPrefs(){try{const p=JSON.parse(localStorage.getItem('ricochet-rogue')||'{}');G.muted=!!p.muted;G.speed=[1,2,4,8].includes(p.speed)?p.speed:1;G.best=p.best||0;G.admin=!!p.admin&&!(DATA.admin&&DATA.admin.showToggle===false);G.statsOpen=p.statsOpen!==false;G.forceMotion=!!p.forceMotion;G.bdOpen=p.bdOpen!==false;G.nextOpen=!!p.nextOpen;if(p.light==='simple'||p.light==='full'){G.lightChosen=true;lightMode=p.light}}catch(e){}setMotion()}
+function savePrefs(){try{localStorage.setItem('ricochet-rogue',JSON.stringify({muted:G.muted,speed:G.speed,best:G.best,admin:G.admin,statsOpen:G.statsOpen,forceMotion:!!G.forceMotion,bdOpen:G.bdOpen!==false,nextOpen:!!G.nextOpen,light:G.lightChosen?lightMode:undefined}))}catch(e){}}
 /* ---------- Profile save ----------
    One versioned record in localStorage ('rebound-save'), written silently, never asked about. It holds:
      stats    lifetime numbers (admin runs never count), for the Settings page and for achievements later
@@ -442,6 +442,7 @@ document.addEventListener('click',e=>{
   case'set-cancel':G.importing=null;renderSettings();return;
   case'fight':if(G.phase==='prep')startFight();return;
   case'view':G.view=b.dataset.v==='arena'?'arena':'shop';render();return;
+  case'next-more':{G.nextOpen=!G.nextOpen;savePrefs();const f=$('#nextmore');if(f){f.classList.toggle('open',G.nextOpen);f.inert=!G.nextOpen}render();const nb=$('[data-act="next-more"]');if(nb)nb.focus({preventScroll:true});return}   // the next-fight card's Show more
   case'peek':if(G.phase!=='prep'||!run)return;{const k=+b.dataset.i;if(k<run.stage||k>2)return;G.peek=k===run.stage?null:k;previewFight();render();
    const el=$(G.peek==null?'.next [data-act="fight"]':'.next .step.sel');if(el)el.focus({preventScroll:true})}return;
   case'buy':ok=buyOffer(run,i);break;
@@ -662,14 +663,20 @@ function nextCard(run,mode){
  if(mode==='fight')return `<section class="card next compact${b?' is-boss':''}"><div class="head"><h2>${b?b.name:encSummary(enc)}</h2><div class="steps">${steps}</div></div>${b?`<p class="rule">${rich(b.rule)}</p>`:''}</section>`;   // fight: one thin row
  let h=`<section class="card next${b?' is-boss':''}${pk!=null?' peeking':''}"><div class="eyebrow"><span>${TX.chipTier} ${run.tier}${run.endless?' · '+TX.endless:''}</span>${pk!=null?`<span class="peek-tag">${TX.previewTag||'Preview'}</span>`:''}</div>
   <div class="steps">${steps}</div>`;
- if(b)h+=`<h2>${b.name}</h2><p class="rule">${rich(b.rule)}</p>${bossNotes(b)}${enc.list.length?`<p class="with">${TX.bossBrings} ${encSummary(enc)}.</p>`:''}`;
- else h+=`<h2>${encSummary(enc)}</h2>${encNotes(enc)}`;
+ /* Folded by default: the fight track, who you fight, Show more, your items and the Fight button. Show more opens the rules, notes and the bosses coming up
+    (G.nextOpen, remembered). Your items always show. */
+ const open=!!G.nextOpen;
+ h+=`<div class="next-name"><h2>${b?b.name:encSummary(enc)}</h2><button class="fold-btn next-more" data-act="next-more" aria-expanded="${open}" aria-controls="nextmore"><span>${open?(TX.showLess||'Show less'):(TX.showMore||'Show more')}</span><i></i></button></div>
+  <div class="fold${open?' open':''}" id="nextmore"${open?'':' inert'}><div class="next-more-body">`;
+ if(b)h+=`<p class="rule">${rich(b.rule)}</p>${bossNotes(b)}${enc.list.length?`<p class="with">${TX.bossBrings} ${encSummary(enc)}.</p>`:''}`;
+ else h+=encNotes(enc);
  h+=nextBosses(run);
+ h+='</div></div>';   // end of the Show more part: items stay in view
  if(shop&&(run.bag||[]).length)h+=`<div class="bag"><b>${tpl(TX.bagTitle||'Items {n}/{max}',{n:run.bag.length,max:bagSize(run)})}</b> <span class="with">${TX.bagHint||'Switch on to use in the next fight.'}</span><div class="row">${run.bag.map((x,i)=>{
   if(x.aug){const a=AUG[x.aug];if(!a)return'';const room=run.augs.length<run.slots;return `<button class="bagged ${RC(a.rar)}" data-act="item-use" data-i="${i}" ${room?'':'aria-disabled="true"'} data-tip="${esc(a.name+': '+a.desc+' '+tpl(TX.bagAugInBag||'Bagged: click to socket. Right-click: sell for ${gold}.',{gold:sellValue(run,x.aug)})+(room?'':' '+(TX.bagAugNoRoom||'No free socket')))}">${icon('augments',x.aug)}${a.name}</button>`}
   if(x.id==='ticket'){const d=ITEM.ticket;return d?`<button class="ticket" data-act="item-use" data-i="${i}" ${run.shop&&run.shop.free?'disabled':''} data-tip="${esc(TX.ticketTip||d.desc)}">${icon('items','ticket')}${d.name}</button>`:''}
   const d=ITEM[x.id];return d?`<button data-act="item-use" data-i="${i}" aria-pressed="${x.id==='cutter'?G.cutting===i:!!x.use}" data-tip="${esc((TX.consumableTag||'Consumable')+': '+d.desc+(itemTip(run,x.id)?' '+itemTip(run,x.id):'')+' '+tpl(TX.itemSellTip||'Right-click: sell for ${gold}',{gold:Math.floor(d.cost/2)}))}">${icon('items',x.id)}${d.name}</button>`:''}).join('')}</div></div>`;
- if(shop)h+=pk!=null?`<button class="go back" data-act="peek" data-i="${run.stage}" data-primary>${TX.jumpToCurrent||'Jump to current'}</button>`:`<button class="go" data-act="fight" data-primary>${TX.fightButton}</button>`;
+if(shop)h+=pk!=null?`<button class="go back" data-act="peek" data-i="${run.stage}" data-primary>${TX.jumpToCurrent||'Jump to current'}</button>`:`<button class="go" data-act="fight" data-primary>${TX.fightButton}</button>`;
  return h+'</section>';
 }
 /* The shop's Lock button: locked shops come back after the next fight; a kept shop can't be locked again. */
@@ -878,7 +885,7 @@ function augCard(o){
  const rn=RAR[d.rar],frame=(AS.images.cardFrames||{})[rn],owned=o.kind==='owned',x=o.tipExtra||'';
  return `<${o.tag} class="acard ${owned?'aug':'offer'} ${RC(d.rar)}${frame?' framed':''}${o.cls||''}" data-tilt${o.attrs||''}${frame?` style="--card-frame:url('${esc(frame)}');${FRAME_VARS}"`:''}>
   ${frame?'<span class="ac-frame" aria-hidden="true"></span>':''}<span class="ac-fx" aria-hidden="true"></span>
-  <div class="ac-art"${x?` data-tip="${x}"`:''}><i class="ac-glyph" aria-hidden="true">${esc(d.name.charAt(0))}</i>${icon('augments',o.id)}${o.badge||''}</div>
+  <div class="ac-art"${x?` data-tip="${x}"`:''}>${icon('augments',o.id)||`<i class="ac-glyph" aria-hidden="true">${esc(d.name.charAt(0))}</i>`}${o.badge||''}</div>
   <div class="ac-plate">${o.lead||''}<div class="ac-body">
    <div class="aug-h"><b class="ac-name">${d.name}</b>${owned?`<span class="live" id="lv${o.i}"></span>`:''}</div>
    <p class="ac-text ac-clip"${x?` data-tip-extra="${x}"`:''}>${rich(o.unc?uncDesc(d):augDesc(d))}</p>

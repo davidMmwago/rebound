@@ -600,3 +600,10 @@ html.pxui .ach-toast{border-radius:0}
 #loading small{color:var(--dim)}
 /* The next-fight card stays at the top of the right column while it scrolls; scrolled to the top it sits where it always did. */
 @media (min-width:900px){#side>.card.next{position:sticky;top:0;z-index:10}}
+
+/* Next-fight card: folded to the track, the name and the Fight button; Show more opens the rest. */
+.next .next-name{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.next .next-name h2{flex:1 1 auto;min-width:0}
+.next .next-more{flex:none;white-space:nowrap}
+.next .next-more-body{display:flex;flex-direction:column;gap:9px;padding-top:2px}
+.card.next>.fold:not(.open){display:none}   /* folded: no empty gap where the hidden part sits */
