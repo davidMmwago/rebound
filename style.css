@@ -492,7 +492,9 @@ html.pxui body.drag-active .bagbin.armed{background-color:transparent;background
 .stats div{min-width:0;overflow:hidden}
 .stats dt,.stats dd{overflow:hidden;white-space:nowrap}   /* fitStats() in ui.js zooms a value down to fit; this is the backstop */
 .card.ballbox{margin-top:auto;display:flex;flex-direction:row;align-items:center;gap:12px;padding:6px 12px}
-.ballbox canvas{width:72px;height:72px;flex:none;image-rendering:pixelated}
+.ballbox .ballwin{display:block;position:relative;flex:none;width:96px;height:96px;border:2px solid var(--ink,#140a1e);border-radius:8px;overflow:hidden;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08),0 2px 0 rgba(0,0,0,.35)}   /* the your-ball window: a small piece of the arena */
+.ballbox .ballwin canvas{display:block;width:100%;height:100%;image-rendering:pixelated}
+.ballbox .ballwin .wcount{position:absolute;right:3px;bottom:3px;font-style:normal;font-family:var(--display);font-size:15px;line-height:1;padding:2px 5px 1px;border-radius:5px;background:rgba(10,6,16,.78);color:var(--gold);pointer-events:auto}
 .ballbox div{display:flex;flex-direction:column;gap:2px;min-width:0}
 .ballbox small{font-size:var(--bfs,13.333px);font-weight:700;text-transform:uppercase;color:var(--dim)}
 .ballbox b{font-family:var(--display);font-weight:400;font-size:calc(var(--dpx,32.68px)*.75);line-height:1.05;color:var(--gold)}
@@ -579,3 +581,22 @@ html.pxui .ach-toast{border-radius:0}
 .ach-list .set-sub[style] span{color:inherit;opacity:.8}
 .ach-list .un-cards>*{min-width:0}
 @media (max-width:560px){.ach-list .un-cards{grid-template-columns:minmax(0,1fr)}.un-marks{width:48px}}
+
+/* Bolt Cutter pick mode (2026-11-30): augments with a cap glow, the rest dim; a note under the Augments title says how to cancel. */
+.sockets.cutting .acard.cuttable{cursor:crosshair;outline:3px solid var(--gold);outline-offset:1px;animation:cutglow 1s ease-in-out infinite alternate}
+.sockets.cutting .acard.uncuttable{opacity:.4;filter:grayscale(.6)}
+@keyframes cutglow{from{box-shadow:0 0 0 0 rgba(255,210,63,.0)}to{box-shadow:0 0 14px 3px rgba(255,210,63,.55)}}
+@media (prefers-reduced-motion:reduce){.sockets.cutting .acard.cuttable{animation:none}}
+.cut-note{margin:2px 0 8px;font-size:var(--bfs,13.333px);font-weight:700;color:var(--gold)}
+.acard .nocap{color:var(--gold);font-weight:700}
+/* Boss reward: the Max HP gained stands out (green, a little bigger). */
+.eyebrow .hp-gain{color:#7dff8a;font-size:1.25em;font-weight:700;text-transform:none;letter-spacing:0}
+
+/* Loading screen: shown over the page while pictures, sounds and fonts are fetched (preload() in ui.js). */
+#loading{position:fixed;inset:0;z-index:200;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:var(--ink);color:var(--chalk);font-family:var(--body)}
+#loading b{font-family:var(--display);font-weight:400;font-size:var(--dpx,32.68px);color:var(--gold)}
+#loading i{display:block;width:min(260px,70vw);height:12px;border:2px solid var(--drop);border-radius:6px;background:var(--panel);overflow:hidden}
+#loading u{display:block;height:100%;background:var(--gold);transition:width .15s}
+#loading small{color:var(--dim)}
+/* The next-fight card stays at the top of the right column while it scrolls; scrolled to the top it sits where it always did. */
+@media (min-width:900px){#side>.card.next{position:sticky;top:0;z-index:10}}

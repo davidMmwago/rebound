@@ -236,6 +236,11 @@ function closeAch(){
 const ACH_TICK=(()=>{const g=['............','..........gg','.........ggg','........ggg.','.......ggg..','gg....ggg...','ggg..ggg....','.ggggggg....','..ggggg.....','...ggg......','............','............'];
  let r='';g.forEach((row,y)=>[...row].forEach((c,x)=>{if(c!=='.')r+=`<rect x="${x}" y="${y}" width="1" height="1"/>`}));
  return`<svg class="un-tick" viewBox="0 0 12 12" aria-hidden="true" shape-rendering="crispEdges">${r}</svg>`})();
+/* The Unlocks tab: hovering a found augment shows its full text, and the Fists or Bow version when it has one (weaponName / weaponText). */
+function unlockTip(id){const d=AUG[id];if(!d)return'';let s=(d.baseName||d.name)+': '+(d.baseDesc||d.desc);
+ const ws=new Set([...Object.keys(d.nameW||{}),...Object.keys(d.descW||{})]);
+ for(const w of ws){const W=WEAPONS[w];if(!W)continue;const n=nameFor(d,w),x=descFor(d,w);s+=' · '+W.name+(n!==(d.baseName||d.name)?' ('+n+')':'')+': '+x}
+ return s}
 function achUnlockList(){
  const S=U.prof().seen,bought=new Set([].concat(S.bought||[],S.augs||[],S.void||[])),won=new Set(S.wonWith||[]),seen=new Set([].concat(S.shop||[],[...bought]));
  const all=Object.keys(AUG).filter(id=>!id.startsWith('_')&&AUG[id]&&AUG[id].rar!=null).map((id,k)=>[id,k]).sort((a,b)=>AUG[a[0]].rar-AUG[b[0]].rar||a[1]-b[1]).map(x=>x[0]);   // rarity, then data order: each augment keeps its place
@@ -244,7 +249,7 @@ function achUnlockList(){
  for(const id of all){
   if(!seen.has(id)){html+=U.unknownCard?U.unknownCard('<div class="un-marks"></div>'):'<div class="un none">???</div>';continue}
   n++;const foot=`<div class="un-marks">${mark(bought.has(id),TX.achPurchased,ACH_TICK)}${mark(won.has(id),TX.achWon,ACH_ICON)}</div>`;
-  html+=U.augCard?U.augCard({id,kind:'offer',tag:'div',cls:' un-card',foot}):`<div class="un">${esc(AUG[id].name)}${foot}</div>`}
+  html+=U.augCard?U.augCard({id,kind:'offer',tag:'div',cls:' un-card',foot,attrs:` data-tip="${esc(unlockTip(id))}"`}):`<div class="un">${esc(AUG[id].name)}${foot}</div>`}
  html+='</div>';
  return{html,seen:n,total:all.length};
 }

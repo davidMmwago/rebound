@@ -17,7 +17,7 @@ const G={phase:'title',run:null,S:null,speed:1,paused:false,muted:false,best:0,p
  restartArmed:false,restartTimer:0,
  peek:null,       // stage (0, 1, 2) previewed in the shop
  view:'shop'};    // shop phase: 'shop' shows the shop in the arena box, 'arena' the warm-up       // stage (0, 1, 2) of a later fight in this tier being previewed in the shop, or null for the current one
-const cv=$('#cv'),ctx=cv.getContext('2d'),side=$('#side'),left=$('#left'),shopview=$('#shopview'),viewtabs=$('#viewtabs'),overlay=$('#overlay'),chips=$('#chips');
+const cv=$('#cv');let ctx=cv.getContext('2d');const side=$('#side'),left=$('#left'),shopview=$('#shopview'),viewtabs=$('#viewtabs'),overlay=$('#overlay'),chips=$('#chips');
 const sysReduce=!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);   // what the device asks for
 let reduce=sysReduce;   // what the game does: false once the owner picks "play effects anyway" in the Admin panel
 function setMotion(){reduce=sysReduce&&!G.forceMotion;document.documentElement.classList.toggle('force-motion',!!G.forceMotion)}
@@ -224,25 +224,61 @@ async function readCode(str){
 /* Font files (assets.fonts.display and .body), registered under the family names in theme.fonts. Optional font descriptors per role come from
    theme.fonts.displayMetrics and bodyMetrics (ascentOverride and so on: Pixel Game needs them to sit centred in its line). A file that fails falls back to
    the next font in the stack and is listed on the title screen. */
+const FONT_WAIT=[];   // font downloads, waited on by the loading screen
 function loadFonts(){
  const F=AS.fonts||{};if(!window.FontFace||!document.fonts)return;
  for(const role of['display','body']){const src=F[role];if(!src||typeof src!=='string')continue;
   const m=TH.fonts[role+'Metrics']||{},d={};for(const k of Object.keys(m))if(k[0]!=='_')d[k]=m[k];
-  try{const ff=new FontFace(TH.fonts[role],'url("'+encodeURI(src)+'")',d);document.fonts.add(ff);ff.load().then(()=>fixTips(),()=>assetFail(src))}catch(e){assetFail(src)}}
+  try{const ff=new FontFace(TH.fonts[role],'url("'+encodeURI(src)+'")',d);document.fonts.add(ff);FONT_WAIT.push(ff.load().then(()=>fixTips(),()=>assetFail(src)))}catch(e){assetFail(src)}}
 }
 
 /* ---------- 2. assets and sound ---------- */
 /* Images: IMG['ball.<id>'], IMG['weapon.<type>'], IMG['proj.player'|'proj.enemy'], IMG.floor. A missing or broken file falls back to code drawing. */
 const IMG={};
 function assetFail(src){if(!G.assetErrors.includes(src)){G.assetErrors.push(src);if(G.phase==='title')render()}}
-function loadImg(key,src){if(!src||typeof src!=='string')return;const im=new Image();im.onload=()=>{IMG[key]=im};im.onerror=()=>assetFail(src);im.src=src}
+/* Preloading: every picture and sound in DATA.assets is fetched before the title screen shows (a short "Loading" screen with a count), so a sprite
+   or a sound is never missing the first time it is needed. Pictures used by the page itself (card icons, card frames, the sell needle) are kept
+   decoded in PRELOADED so the browser serves them from memory. Anything still loading after preloadWaitSeconds just carries on in the background. */
+const PRELOADED=[];
+function loadImg(key,src){if(!src||typeof src!=='string')return null;const im=new Image();PRELOADED.push(im);
+ const p=new Promise(res=>{im.onload=()=>{if(key)IMG[key]=im;(im.decode?im.decode().catch(()=>{}):Promise.resolve()).then(res)};im.onerror=()=>{assetFail(src);res()}});im.src=src;return p}
 function loadAssets(){
- const I=AS.images;
- for(const k of Object.keys(I.balls||{}))loadImg('ball.'+k,I.balls[k]);
- for(const k of Object.keys(I.weapons||{}))loadImg('weapon.'+k,I.weapons[k]);
- for(const k of Object.keys(I.projectiles||{}))loadImg('proj.'+k,I.projectiles[k]);
- loadImg('floor',I.arenaFloor);
- for(const k of Object.keys(AS.sounds||{})){const src=AS.sounds[k];if(!src||k[0]==='_')continue;const a=new Audio();a.preload='auto';a.addEventListener('error',()=>{delete SND[k];assetFail(src)});a.src=src;SND[k]=a}
+ const I=AS.images,wait=[],seen=new Set();
+ const img=(key,src)=>{if(!src||typeof src!=='string')return;seen.add(src);const p=loadImg(key,src);if(p)wait.push(p)};
+ for(const k of Object.keys(I.balls||{}))img('ball.'+k,I.balls[k]);
+ for(const k of Object.keys(I.weapons||{}))img('weapon.'+k,I.weapons[k]);
+ for(const k of Object.keys(I.projectiles||{}))img('proj.'+k,I.projectiles[k]);
+ img('floor',I.arenaFloor);
+ const rest=o=>{for(const k of Object.keys(o||{})){if(k[0]==='_')continue;const v=o[k];if(v&&typeof v==='object')rest(v);else if(typeof v==='string'&&/\.(png|jpe?g|gif|webp|svg)$/i.test(v)&&!seen.has(v))img(null,v)}};
+ rest(I);   // card icons, card frames, the sell needle, the logo: everything else under assets.images
+ for(const k of Object.keys(AS.sounds||{})){if(k[0]==='_')continue;const v=AS.sounds[k],list=(Array.isArray(v)?v:[v]).filter(x=>typeof x==='string'&&x);if(list.length){SND[k]=[];for(const src of list)wait.push(loadSound(k,src))}}
+ return wait;
+}
+/* A sound file is fetched and decoded once, up front, and played from memory with Web Audio, so it starts at once even the first time.
+   Silence at the start of the file is skipped. If the page cannot fetch or decode it, a plain <audio> element is used instead. */
+let DEC=null;
+function loadSound(k,src){
+ const e={src,buf:null,off:0,el:null};SND[k].push(e);
+ const fallback=()=>{const a=new Audio();a.preload='auto';a.addEventListener('error',()=>{SND[k]=SND[k].filter(x=>x!==e);if(!SND[k].length)delete SND[k];assetFail(src)});a.src=src;e.el=a};
+ try{DEC=DEC||new(window.OfflineAudioContext||window.webkitOfflineAudioContext)(2,1,48000)}catch(err){DEC=null}
+ if(!DEC||!window.fetch){fallback();return Promise.resolve()}
+ return fetch(src).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.arrayBuffer()})
+  .then(ab=>new Promise((res,rej)=>{const p=DEC.decodeAudioData(ab,res,rej);if(p&&p.then)p.then(res,rej)}))
+  .then(buf=>{e.buf=buf;e.off=leadIn(buf)})
+  .catch(()=>fallback());
+}
+function leadIn(buf){   // seconds of near-silence before the sound starts (a little is kept so the attack is not clipped)
+ const n=buf.length,ch=[];for(let c=0;c<buf.numberOfChannels;c++)ch.push(buf.getChannelData(c));
+ for(let i=0;i<n;i++)for(const d of ch)if(Math.abs(d[i])>.003)return Math.max(0,i/buf.sampleRate-.004);
+ return 0}
+/* The loading screen: a count of files done, over the page, until everything is in (or preloadWaitSeconds pass). */
+function preload(wait){
+ const all=wait.concat(FONT_WAIT);if(!all.length)return Promise.resolve();
+ let done=0;const el=document.createElement('div');el.id='loading';el.setAttribute('role','status');document.body.appendChild(el);
+ const show=()=>{el.innerHTML='<b>'+esc(TX.loading||'Loading')+'</b><i><u style="width:'+Math.round(done/all.length*100)+'%"></u></i><small>'+done+' / '+all.length+'</small>'};show();
+ all.forEach(p=>Promise.resolve(p).then(()=>{done++;show()},()=>{done++;show()}));
+ const limit=new Promise(res=>setTimeout(res,1000*(+OPT.preloadWaitSeconds||10)));
+ return Promise.race([Promise.all(all.map(p=>Promise.resolve(p).catch(()=>{}))),limit]).then(()=>{el.remove()});
 }
 /* A picture on a card failed. Redrawing the side panel while pictures are still loading can cancel a download and report a false error, so the file is
    tried once more on its own before it is listed as missing. */
@@ -253,8 +289,16 @@ function icon(group,id){const m=AS.images.icons&&AS.images.icons[group],src=m&&m
 /* Sound: an uploaded file in DATA.assets.sounds wins; otherwise a short synthesised tone plays. */
 const SND={};
 let AC=null,musicEl=null,musicSrc=null;
-function audioOn(){G.touched=true;if(G.muted)return;try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume()}catch(e){AC=null}syncMusic()}
-function tone(f,d,type,v,slide,delay){if(!AC||G.muted)return;try{const t0=AC.currentTime+(delay||0),o=AC.createOscillator(),g=AC.createGain();o.type=type||'sine';o.frequency.setValueAtTime(f,t0);if(slide)o.frequency.exponentialRampToValueAtTime(slide,t0+d);g.gain.setValueAtTime((v||.06)*clamp(OPT.sfxVolume==null?1:OPT.sfxVolume,0,1),t0);g.gain.exponentialRampToValueAtTime(.0001,t0+d);o.connect(g);g.connect(AC.destination);o.start(t0);o.stop(t0+d+.02)}catch(e){}}
+function audioOn(){G.touched=true;if(G.muted)return;try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();if(AC.state!=='running'&&!document.hidden)AC.resume();keepAwake()}catch(e){AC=null}syncMusic()}
+/* Keep the sound output awake. Many speakers, headsets and Bluetooth links switch off after a few seconds of silence and lose the start of the next
+   sound while they wake up, so a short sound (the sell pop) could be swallowed now and then. A very faint hum (about -80 dB, far below hearing) plays
+   while the page is open so the output never goes to sleep. It stops while the tab is hidden. */
+let awake=null;
+function keepAwake(){if(awake||!AC)return;try{const n=AC.sampleRate,b=AC.createBuffer(1,n,n),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*1e-4;
+ const s=AC.createBufferSource(),g=AC.createGain();s.buffer=b;s.loop=true;g.gain.value=1;s.connect(g);g.connect(AC.destination);s.start();awake=s}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(!AC)return;try{if(document.hidden)AC.suspend();else if(G.touched&&!G.muted)AC.resume()}catch(e){}});
+const PLAYING=new Set();   // sounds still playing, held so no browser can drop one early
+function tone(f,d,type,v,slide,delay){if(!AC||G.muted)return;try{const t0=AC.currentTime+(delay||0),o=AC.createOscillator(),g=AC.createGain();o.type=type||'sine';o.frequency.setValueAtTime(f,t0);if(slide)o.frequency.exponentialRampToValueAtTime(slide,t0+d);g.gain.setValueAtTime((v||.06)*clamp(OPT.sfxVolume==null?1:OPT.sfxVolume,0,1)*clamp(OPT.toneVolume==null?1:OPT.toneVolume,0,1),t0);g.gain.exponentialRampToValueAtTime(.0001,t0+d);o.connect(g);g.connect(AC.destination);o.start(t0);o.stop(t0+d+.02)}catch(e){}}
 const SFX={
  wall:()=>tone(430+Math.random()*150,.05,'triangle',.05),clack:()=>tone(840+Math.random()*220,.04,'square',.03),
  hit:()=>tone(210,.09,'square',.05,95),crit:()=>tone(520,.13,'square',.06,1040),parry:()=>tone(1500+Math.random()*500,.06,'triangle',.045),
@@ -268,8 +312,11 @@ const SFX={
 };
 function play(k){
  if(G.muted)return;
- const a=SND[k];
- if(a){try{const c=a.cloneNode();c.volume=clamp(OPT.sfxVolume==null?1:OPT.sfxVolume,0,1);const p=c.play();if(p&&p.catch)p.catch(()=>{})}catch(e){}return}
+ const L=SND[k],e=L&&L.length?L[Math.floor(Math.random()*L.length)]:null,vol=clamp(OPT.sfxVolume==null?1:OPT.sfxVolume,0,1);   // a sound with several files plays one at random
+ if(e&&e.buf&&AC){try{const s=AC.createBufferSource(),g=AC.createGain();s.buffer=e.buf;g.gain.value=vol;s.connect(g);g.connect(AC.destination);PLAYING.add(s);s.onended=()=>PLAYING.delete(s);
+  if(AC.state==='running')s.start(0,e.off);else AC.resume().then(()=>s.start(0,e.off),()=>PLAYING.delete(s));return}catch(err){}}   // a paused output is woken first, so the sound is not lost
+ if(e&&e.el){try{const c=e.el.cloneNode();c.volume=vol;const p=c.play();if(p&&p.catch)p.catch(()=>{})}catch(err){}return}
+ if(e&&e.buf)return;   // decoded but no audio context yet (no click so far): stay quiet rather than play the stand-in tone
  if(SFX[k])SFX[k]();
 }
 /* Music follows the screen: title, shop, fight, boss. A missing track falls back to a neighbouring one, then to silence. */
@@ -313,7 +360,10 @@ const WTERMS=TX.weaponTerms||{},SN0=Object.assign({},TX.statNames);
 const termRe={};for(const w in WTERMS){const ks=Object.keys(WTERMS[w]).filter(k=>k[0]!=='_');if(ks.length)termRe[w]=new RegExp('\\b('+ks.map(k=>k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|')+')\\b','g')}
 function terms(s,w){if(w==null)w=G.run&&G.run.weapon;const re=w&&termRe[w];return re&&s!=null?String(s).replace(re,m=>WTERMS[w][m]):s}
 function applyTerms(){const o={};for(const k in SN0)o[k]=terms(SN0[k]);TX.statNames=o}   // stat box labels follow the weapon you play
+WCUR.f=()=>G.run?G.run.weapon:null;   // names and card text follow the weapon you play (weaponName / weaponText in the data)
 const augDesc=d=>{const w=G.run&&G.run.weapon;return d.descW&&w&&d.descW[w]||d.desc};   // weaponText: the card text for your weapon
+/* Bolt Cutter: an uncapped augment's card drops the sentence that gave its cap (the Uncapped tag says the rest). */
+const uncDesc=d=>{const s=augDesc(d);return d.capText&&s.includes(d.capText)?s.replace(d.capText,'').trim():s};
 const kwWords=Object.keys(KW).filter(k=>k!=='money'&&k[0]!=='_').map(k=>k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));
 const kwRe=kwWords.length?new RegExp('((?:[+×-]\\s?)?\\d[\\d.]*%?\\s)?\\b('+kwWords.join('|')+')(s?)\\b|[+−-]?\\$\\d+(?:\\.\\d+)?','g'):null;
 function kwRich(s){
@@ -361,7 +411,7 @@ function toPrep(){
  const run=G.run;overlay.hidden=true;
  G.phase=run.pending?'trophy':'prep';G.peek=null;G.view='shop';previewFight();render();
 }
-function startFight(){const run=G.run;if(run.market)return;G.peek=null;noteFightStart(run);saveRun('fight');G.S=newFight(run,{juice:true});noteItemsUsed(run);achFightStart(run,G.S);G.phase='fight';G.paused=false;lastN=0;clearFx();audioOn();render()}
+function startFight(){const run=G.run;if(run.market)return;G.peek=null;G.cutting=null;noteFightStart(run);saveRun('fight');G.S=newFight(run,{juice:true});noteItemsUsed(run);achFightStart(run,G.S);G.phase='fight';G.paused=false;lastN=0;clearFx();audioOn();render()}
 function endFight(){
  const S=G.S,run=G.run,enc=run.enc;G.sheetId=(G.sheetId||0)+1;   // a new recap sheet: type it out once
  if(S.done==='win'){G.pay=payout(run,S);G.wasBoss=run.stage===2;G.lastBoss=run.enc.boss;G.finalWin=G.wasBoss&&run.tier===RULES.run.tiersToWin&&!run.endless;
@@ -400,6 +450,7 @@ document.addEventListener('click',e=>{
   case'item':ok=buyItem(run,i);break;
   case'item-use':if(run.bag[i]&&run.bag[i].aug){ok=unbagAug(run,i);if(ok)refreshPreview();break}   // a bagged augment: into a free socket
    if(run.bag[i]&&run.bag[i].id==='ticket'){ok=useTicket(run,i);if(ok)achUsed(run,'ticket');break}   // Free Shop Ticket: this shop costs nothing
+   if(run.bag[i]&&run.bag[i].id==='cutter'){if(G.cutting===i){G.cutting=null;break}ok=run.augs.some(canCut);if(ok){G.cutting=i;G.view='shop'}break}   // Bolt Cutter: pick an augment (pick mode)
    if(run.bag[i]&&run.bag[i].id==='crystal'){ok=openMarket(run,i);if(ok){achUsed(run,'crystal');G.sheetId=null;play('coin')}break}ok=toggleItem(run,i);break;
   case'void-pick':ok=pickVoid(run,b.dataset.id);if(ok)refreshPreview();break;
   case'item-sell':ok=sellItem(run,i);break;
@@ -431,7 +482,7 @@ document.addEventListener('click',e=>{
   case'adm-impact':{const l=(IMPCFG.levels||[])[i],p=G.S&&G.S.player;if(l){audioOn();Impact.trigger({level:l,x:p?p.x:AW/2,y:p?p.y:AH/2},true);const n=$('#adm-note');if(n)n.textContent=impactNote()}return}
  }
  noteShop(run,gold0,act,ok);
- audioOn();if(!QUIET_ACTS[act])play(ok?'coin':'deny');   // buying and selling make no sound
+ audioOn();if(SHOP_SND[act]){if(ok)play(SHOP_SND[act])}else if(!QUIET_ACTS[act])play(ok?'coin':'deny');   // buying, selling and rerolling have their own sounds
  if(ok&&G.phase==='prep'&&(act==='buy'||act==='tune'||act==='sell'||act==='bag-aug'))refreshPreview();
  render();
  if(refocus){const el=$(refocus);if(el)el.focus({preventScroll:true})}
@@ -440,6 +491,7 @@ document.addEventListener('keydown',e=>{
  if(G.settingsOpen){if(e.key==='Escape'){e.preventDefault();closeSettings()}return}
  if(G.achOpen){if(e.key==='Escape'){e.preventDefault();closeAch()}return}   // so does the Achievements panel   // the Settings panel takes the keys while open
  if(e.target.closest('input,textarea'))return;
+ if(e.key==='Escape'&&G.cutting!=null){e.preventDefault();cancelCut();return}   // Bolt Cutter pick mode
  // a focused owned card in the shop: Delete or Backspace asks to sell, and again (or Enter on the button) confirms; Escape cancels
  const card=G.phase==='prep'&&e.target.closest('li.aug[data-drag]');
  if(card){
@@ -460,11 +512,12 @@ function augRow(a,i,run,mode){
  const shadow=a.id==='mirror'&&a.sh&&AUG[a.sh.id]?a.sh:null,idef=shadow?AUG[shadow.id]:d,info=idef.info?idef.info(shadow||a,idef.v):'';
  let copy='';if(a.id==='mirror'){const nb=run.augs[i+1];copy=nb&&nb.id!=='mirror'&&AUG[nb.id]?t('mirrorCopying',{name:AUG[nb.id].name}):TX.mirrorNothing}
  const prep=mode==='prep',price=prep?sellValue(run,a.id):0,asking=prep&&G.sellArm===a;
- return augCard({id:a.id,kind:'owned',i,tag:'li',cls:(off?' off':'')+(asking?' arming':''),
+ const cut=prep&&G.cutting!=null?(canCut(a)?' cuttable':' uncuttable'):'';
+ return augCard({id:a.id,kind:'owned',i,tag:'li',unc:!!a.unc,cls:(off?' off':'')+(asking?' arming':'')+cut,
   attrs:` id="aug${i}"`+(prep?` data-drag="${i}" tabindex="0" aria-keyshortcuts="Delete"`:''),
   badge:`<span class="ord">${i+1}</span>`,
   lead:prep?`<span class="grip" data-tip="${esc(TX.dragHint||'Drag to reorder')}" aria-hidden="true"></span>`:'',
-  notes:[info,copy,off?TX.nullOff:'',warn?TX.nullWarn:''].filter(Boolean).map(s=>`<em>${s}</em>`).join(''),
+  notes:[a.unc?`<span class="nocap">${TX.uncappedTag||'Uncapped'}</span>`:'',info,copy,off?TX.nullOff:'',warn?TX.nullWarn:''].filter(Boolean).map(s=>`<em>${s}</em>`).join(''),
   tipExtra:prep?esc(tpl(TX.sellTip||'Sells for ${gold}',{gold:price})):'',
   foot:prep?`<span class="aug-a">
    <button data-act="up" data-i="${i}" ${i===0?'disabled':''} aria-label="Move ${d.name} up">▲</button>
@@ -472,7 +525,9 @@ function augRow(a,i,run,mode){
    +(asking?`<button class="sellq" id="sellq" data-act="sell" data-i="${i}">${tpl(TX.sellConfirm||'Sell for ${gold}?',{gold:price})}</button>`:''):''});
 }
 function augList(run,mode){
- let h=`<section class="card sockets"><h3>${TX.augmentsTitle} <span>${t('augmentsHint',{used:run.augs.length,slots:run.slots})}</span></h3><ol class="augs">`;
+ if(G.cutting!=null&&!(run.bag&&run.bag[G.cutting]&&run.bag[G.cutting].id==='cutter'))G.cutting=null;   // the Bolt Cutter left the bag
+ let h=`<section class="card sockets${mode==='prep'&&G.cutting!=null?' cutting':''}"><h3>${TX.augmentsTitle} <span>${t('augmentsHint',{used:run.augs.length,slots:run.slots})}</span></h3>`
+  +(mode==='prep'&&G.cutting!=null?`<p class="cut-note">${esc(TX.cutterPick||'Bolt Cutter: click a glowing augment to remove its cap. Right-click to cancel.')}</p>`:'')+`<ol class="augs">`;
  run.augs.forEach((a,i)=>h+=augRow(a,i,run,mode));
  for(let i=run.augs.length;i<run.slots;i++)h+=`<li class="aug empty"><span class="ord">${i+1}</span> ${TX.emptySocket}</li>`;
  h+='</ol>';
@@ -487,28 +542,45 @@ function augList(run,mode){
 /* Power x Mult on one row and Last hit under it, below the ball stats on the left (filled by liveDom during a fight). */
 function readoutHtml(){const S=G.S,L=G.phase==='fight'&&S&&!S.preview&&S.last;
  return `<div class="readout${G.phase==='fight'?'':' idle'}" id="readout" aria-live="off"><div class="ro pw"><small>${TX.readoutPower}</small><b id="roP">${L?num(L.p):'–'}</b></div><i>×</i><div class="ro ml"><small>${TX.readoutMult}</small><b id="roM">${L?'×'+num(L.m):'–'}</b></div><div class="ro dm"><small>${TX.readoutLast}</small><b id="roD">${L?fmt(L.d)+(L.c?'!':''):'–'}</b></div></div>`}
-/* Your ball between fights (shop, trophy pick, payout): the ball as it looks in the arena, its weapon, and where the run is, so a run picked up
-   again later is recognised at a glance. Bottom of the left column. The picture is drawn by paintBall() after each render. */
+/* Your ball between fights (shop, trophy pick, payout): a small window onto the arena around the spot where your ball starts the next fight.
+   It is drawn every frame by the arena's own code (pixel shading, floor shadow, the mouse light, weapons, HP number), so it is exactly how your
+   ball will look when the fight starts, only standing still. Melee weapons turn at your Spin; Bows face right, toward the enemies; Fists carry
+   no weapon. The badge in the corner is how many weapons you carry. Bottom of the left column. Set up by setupBallView() after each render. */
 const BETWEEN=new Set(['prep','trophy','payout','victory']);
-function ballBox(run){if(!run||!BETWEEN.has(G.phase))return'';const W=WEAPONS[run.weapon];
- return `<section class="card ballbox"><canvas id="ballcv" width="36" height="36" aria-hidden="true"></canvas><div><small>${TX.yourBall}</small><b>${W.name}${!W.fist&&W.blades>1?' ×'+W.blades:''}</b><span>${tpl(TX.ballBoxNote||'Tier {tier} · {stage}',{tier:run.tier,stage:stageName(run.stage)})}</span></div></section>`}
-function paintBall(retry){
- const c=$('#ballcv');if(!c||!G.run)return;const g=c.getContext('2d'),W=WEAPONS[G.run.weapon],n=c.width;
- g.clearRect(0,0,n,n);g.imageSmoothingEnabled=false;
- const fist=W.fist,x=Math.round(n*(fist?.5:.36)),y=Math.round(n*(fist?.5:.6)),r=Math.round(n*(fist?.3:.24)),C=shades(TH.balls.player),L={x:-.55,y:-.6};
- g.save();g.beginPath();g.arc(x,y,r,0,TAU);g.clip();g.fillStyle=C.dark;g.fillRect(x-r,y-r,r*2,r*2);
- g.fillStyle=C.mid;g.beginPath();g.arc(x+L.x*r*.16,y+L.y*r*.16,r*.96,0,TAU);g.fill();
- g.fillStyle=C.base;g.beginPath();g.arc(x+L.x*r*.3,y+L.y*r*.3,r*.76,0,TAU);g.fill();
- g.fillStyle=C.lit;g.beginPath();g.arc(x+L.x*r*.45,y+L.y*r*.45,r*.2,0,TAU);g.fill();g.restore();
- g.beginPath();g.arc(x,y,r-.75,0,TAU);g.lineWidth=1.5;g.strokeStyle=TH.arena.playerOutline||INK;g.stroke();
- if(fist||!W.type)return;
- const im=IMG['weapon.'+W.type],k=Math.max(1,Math.min(2,W.blades||1));
- if(!im){if(!retry)setTimeout(()=>paintBall(true),400);return}
- for(let i=0;i<k;i++){g.save();g.translate(x,y);g.rotate(-.75+i*.6-(k-1)*.3);
-  if(W.type==='bow'){const h=r*1.7,wd=h*im.width/im.height;g.drawImage(im,r+3-wd/2,-h/2,wd,h)}
-  else if(W.type==='shield'){const h=r*1.4,wd=h*im.width/im.height;g.drawImage(im,r+3-wd/2,-h/2,wd,h)}
-  else{const len=Math.min(n*.62,r*.6+(W.reach||30)*.4),h=len*im.height/im.width;g.drawImage(im,r-2,-h/2,len,h)}
-  g.restore()}
+function ballBox(run){if(!run||!BETWEEN.has(G.phase))return'';const P=calcPlayer(run,null),W=P.W,n=W.fist||!W.type?0:P.blades;
+ return `<section class="card ballbox"><div class="ballwin"><canvas id="ballcv" aria-hidden="true"></canvas>${n?`<i class="wcount" data-tip="${esc(tpl(TX.ballWeaponsTip||'{n} {weapons}',{n,weapons:n===1?(TX.weaponOne||'weapon'):(NX().blades||'Weapons').toLowerCase()}))}">×${n}</i>`:''}</div><div><small>${TX.yourBall}</small><b>${W.name}</b><span>${tpl(TX.ballBoxNote||'Tier {tier} · {stage}',{tier:run.tier,stage:stageName(run.stage)})}</span></div></section>`}
+let BV=null;   // the your-ball window: canvas, ball, the part of the arena it shows, its own eased light
+function setupBallView(){
+ const c=$('#ballcv');if(!c||!G.run){BV=null;return}
+ const P=calcPlayer(G.run,null),W=P.W,r=P.size,armed=!W.fist&&!!W.type,q=PXL||1;
+ const out=!armed?0:W.type==='bow'?24:W.type==='shield'?14:P.reach+(W.type==='hammer'?8:2);   // how far the weapon reaches past the ball
+ const half=Math.max(r+out+10,r*2.2),w=Math.ceil(half*2/q)*q,x=AW*.2,y=AH/2;   // the window: a square around your start spot, on the pixel grid
+ const ox=Math.round((x-w/2)/q)*q,oy=Math.round((y-w/2)/q)*q;
+ const b={id:'yourball',team:0,player:true,kind:'player',x,y,vx:0,vy:0,r,hp:P.hp,maxhp:P.hp,spd:P.spd,armor:P.armor,col:TH.balls.player,alive:true,flash:0,ws:[]};
+ if(armed)for(let i=0;i<P.blades;i++)b.ws.push(mkW(W.type,0,P.reach,P.spin,Object.assign({every:W.fireEvery},wOpt(W,i,P.blades,.5))));   // the same weapons the fight gives you
+ const old=BV&&BV.c===c?BV:null;   // same canvas (a re-render that kept it): keep the weapons turning from where they were
+ if(old&&old.b.ws.length===b.ws.length)b.ws.forEach((v,i)=>{v.ang=old.b.ws[i].ang});
+ const css=c.clientWidth||96,px=Math.round(css*Math.min(2,window.devicePixelRatio||1));if(c.width!==px){c.width=px;c.height=px}
+ BV={c,g:c.getContext('2d'),b,ox,oy,w,t:0,L:old?old.L:{x:lightAt.x,y:lightAt.y},V:old?old.V:{}};
+ BV.V.ox=ox;BV.V.oy=oy;BV.V.w=w;BV.V.h=w;
+}
+function drawBallView(dt){
+ if(!BV)return;const{c,g,b,ox,oy,w}=BV;if(!c.isConnected){BV=null;return}
+ for(const v of b.ws)if(v.type!=='bow')v.ang+=v.spin*v.dir*dt;   // turning at your Spin, as in the fight
+ let t={x:-AW*.4,y:-AH*.6};   // no mouse: top left, as in the arena
+ if(mouseAt){const R=c.getBoundingClientRect();if(R.width)t={x:ox+(mouseAt.x-R.left)/R.width*w,y:oy+(mouseAt.y-R.top)/R.height*w}}   // the mouse, seen through the window at the window's scale
+ const k=1-Math.exp(-dt*(BL.lightEase||3));BV.L.x+=(t.x-BV.L.x)*k;BV.L.y+=(t.y-BV.L.y)*k;
+ const s=c.width/w,A=TH.arena,S={balls:[b],marks:[],t:BV.t+=dt},keep=[ctx,lightAt,frameL,dimNow,viewK];
+ ctx=g;lightAt=BV.L;frameL=[];dimNow=0;viewK=s;b._lf=-1;   // the arena's drawing code, pointed at this window for a moment
+ try{
+  g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,c.width,c.height);g.setTransform(s,0,0,s,-ox*s,-oy*s);g.imageSmoothingEnabled=OPT.smoothImages!==false;
+  g.fillStyle=A.floor;g.fillRect(ox,oy,w,w);
+  if(IMG.floor)g.drawImage(IMG.floor,0,0,AW,AH);
+  else if(A.dotsOpacity>0){g.fillStyle=rgba(A.dots,A.dotsOpacity);for(let X=Math.max(30,Math.ceil(ox/30)*30);X<Math.min(AW,ox+w+30);X+=30)for(let Y=Math.max(30,Math.ceil(oy/30)*30);Y<Math.min(AH,oy+w+30);Y+=30)g.fillRect(X-1,Y-1,2,2)}
+  if(PXL)pixelPass(S,0,BV.V);else{drawShadows(S,g);if(!IMG['ball.player'])drawBody(b,0,g,null)}
+  drawTop(b,S);for(const v of b.ws)drawWeapon(b,v);
+  if(lightMode==='full'&&LT.ambient>.01){g.fillStyle=rgba('#05030a',Math.min(.85,LT.ambient));g.fillRect(ox,oy,w,w)}
+ }finally{[ctx,lightAt,frameL,dimNow,viewK]=keep}
 }
 /* Stat boxes keep their text inside: a value too wide for its box (a long number, a cap, a change since the fight began) is zoomed down to fit. */
 function fitStats(root){for(const el of (root||document).querySelectorAll('.stats dd,.stats dt')){
@@ -536,7 +608,7 @@ function statTips(run,S,V,live){
  const sg=(v,d)=>(v<0?'−':'+')+num(Math.abs(v))+(d||'');
  const pc=v=>sg(v*100,'%');
  const tune=(k,stat,txt)=>{const n=t[k]||0;if(n&&TUNE[k])add(stat,TUNE[k].name+(n>1?' ×'+n:''),txt(n*TUNE[k].amount))};
- add('hp',TX.baseLabel||'Base',num(pr.baseHp));tune('hp','hp',a=>sg(a));if(run.grown)add('hp',TX.bossesBeaten||'Bosses beaten',sg(pr.hpPerBossBeaten*run.grown));
+ add('hp',TX.baseLabel||'Base',num(pr.baseHp));tune('hp','hp',a=>sg(a));if(run.grown)add('hp',TX.bossesBeaten||'Bosses beaten',sg(bossHp(run)));
  add('pow',W.name,num(W.pow));tune('pow','pow',a=>sg(a));
  add('mult',TX.baseLabel||'Base','×1');
  add('crit',TX.baseLabel||'Base',num(pr.critChancePercent)+'%');tune('crit','crit',a=>sg(a,'%'));
@@ -596,7 +668,7 @@ function nextCard(run,mode){
  if(shop&&(run.bag||[]).length)h+=`<div class="bag"><b>${tpl(TX.bagTitle||'Items {n}/{max}',{n:run.bag.length,max:bagSize(run)})}</b> <span class="with">${TX.bagHint||'Switch on to use in the next fight.'}</span><div class="row">${run.bag.map((x,i)=>{
   if(x.aug){const a=AUG[x.aug];if(!a)return'';const room=run.augs.length<run.slots;return `<button class="bagged ${RC(a.rar)}" data-act="item-use" data-i="${i}" ${room?'':'aria-disabled="true"'} data-tip="${esc(a.name+': '+a.desc+' '+tpl(TX.bagAugInBag||'Bagged: click to socket. Right-click: sell for ${gold}.',{gold:sellValue(run,x.aug)})+(room?'':' '+(TX.bagAugNoRoom||'No free socket')))}">${icon('augments',x.aug)}${a.name}</button>`}
   if(x.id==='ticket'){const d=ITEM.ticket;return d?`<button class="ticket" data-act="item-use" data-i="${i}" ${run.shop&&run.shop.free?'disabled':''} data-tip="${esc(TX.ticketTip||d.desc)}">${icon('items','ticket')}${d.name}</button>`:''}
-  const d=ITEM[x.id];return d?`<button data-act="item-use" data-i="${i}" aria-pressed="${!!x.use}" data-tip="${esc((TX.consumableTag||'Consumable')+': '+d.desc+(itemTip(run,x.id)?' '+itemTip(run,x.id):'')+' '+tpl(TX.itemSellTip||'Right-click: sell for ${gold}',{gold:Math.floor(d.cost/2)}))}">${icon('items',x.id)}${d.name}</button>`:''}).join('')}</div></div>`;
+  const d=ITEM[x.id];return d?`<button data-act="item-use" data-i="${i}" aria-pressed="${x.id==='cutter'?G.cutting===i:!!x.use}" data-tip="${esc((TX.consumableTag||'Consumable')+': '+d.desc+(itemTip(run,x.id)?' '+itemTip(run,x.id):'')+' '+tpl(TX.itemSellTip||'Right-click: sell for ${gold}',{gold:Math.floor(d.cost/2)}))}">${icon('items',x.id)}${d.name}</button>`:''}).join('')}</div></div>`;
  if(shop)h+=pk!=null?`<button class="go back" data-act="peek" data-i="${run.stage}" data-primary>${TX.jumpToCurrent||'Jump to current'}</button>`:`<button class="go" data-act="fight" data-primary>${TX.fightButton}</button>`;
  return h+'</section>';
 }
@@ -621,6 +693,7 @@ function shopCard(run){
 }
 /* Item hints for your current weapon (shop and bag): Ramp Oil shows your Ramp with it, Twin Kit how many weapons you would carry. */
 function itemTip(run,id){const d=ITEM[id];if(!d||!run)return'';const W=WEAPONS[run.weapon];
+ if(id==='cutter'){const n=run.augs.filter(canCut).length;return n?tpl(TX.cutterCount||'{n} of your augments can be cut.',{n}):(TX.cutterNone||'None of your augments has a cap to cut.')}
  if(id==='rampoil')return tpl(TX.itemRampTip||'Your {weapon}: {ramp}.',{weapon:W.name,ramp:rampWith(W,d.v)});
  if(id==='twinkit'){const P=calcPlayer(run,null);return tpl(TX.itemWeaponsTip||'Weapons: {now} → {then}.',{now:P.blades,then:Math.min((RULES.uncapped||{}).blades||16,P.blades*(d.v.mult||2))})}
  return''}
@@ -631,7 +704,7 @@ function tuneText(k){
  if(!st||KW[st])return rich(s);
  const m=new RegExp('((?:[+×-]\\s?)?\\d[\\d.]*%?\\s)?'+st.replace(/[.*+?^${}()|[\]\\/]/g,'\\$&')).exec(s);
  if(!m)return rich(s);
- return rich(s.slice(0,m.index))+`<b class="kw" style="color:${d.color||'inherit'}"${d.tip?` data-tip="${esc(d.tip)}"`:''}>${m[0]}</b>`+rich(s.slice(m.index+m[0].length));
+ const tp=TUNE[k].tip;return rich(s.slice(0,m.index))+`<b class="kw" style="color:${d.color||'inherit'}"${tp?` data-tip="${esc(tp)}"`:''}>${m[0]}</b>`+rich(s.slice(m.index+m[0].length));
 }
 /* Each tune-up box takes a faint hue of its stat's colour (data "color"): the pixel frame drawn for it by pixelFrames(), or a tinted background without pixel panels. */
 function tuneStyle(k){const c=(DATA.tuneUps[k]||{}).color;return c?` style="--tu:${c}${PXF['tu-'+k]?';border-image-source:var(--pf-tu-'+k+')':''}"`:''}
@@ -687,7 +760,7 @@ function renderOverlay(){
    foot:`<button class="buy" data-act="void-pick" data-id="${id}"><small>${TX.take||'Take'}</small></button>`})).join('')}</div></div>`;
  }else if(G.phase==='trophy'){
   const LG=!!run.pendingL;   // after an endless boss: legendary trophies
-  h=`<div class="sheet${LG?' legendary':''}"><div class="eyebrow">${t('trophyEyebrow',{hp:RULES.player.hpPerBossBeaten})}</div><h2>${LG?(TX.legendaryTitle||'Choose a legendary trophy'):TX.trophyTitle}</h2><div class="trophy-pick">${run.pending.map(id=>`<button data-act="trophy" data-id="${id}"${TROPHY[id].legendary?' class="legendary"':''}>${icon('trophies',id)}<b>${TROPHY[id].name}</b><span>${rich(TROPHY[id].desc)}</span></button>`).join('')}</div></div>`;
+  h=`<div class="sheet${LG?' legendary':''}"><div class="eyebrow"><span>${String(t('trophyEyebrow',{hp:run.lastBossHp||RULES.player.hpPerBossBeaten})).replace(/\+\s?\d+\s?Max HP/,m=>`<b class="hp-gain">${m}</b>`)}</span></div><h2>${LG?(TX.legendaryTitle||'Choose a legendary trophy'):TX.trophyTitle}</h2><div class="trophy-pick">${run.pending.map(id=>`<button data-act="trophy" data-id="${id}"${TROPHY[id].legendary?' class="legendary"':''}>${icon('trophies',id)}<b>${TROPHY[id].name}</b><span>${rich(TROPHY[id].desc)}</span></button>`).join('')}</div></div>`;
  }else if(G.phase==='over'){
   const b=run.enc.boss&&BOSS[run.enc.boss];
   h=`<div class="sheet"><div class="eyebrow">${TX.overEyebrow}</div><h2>${b?t('overTitleBoss',{tier:run.tier,boss:b.name}):t('overTitle',{tier:run.tier})}</h2>${runStats(run,G.S)}${breakdown(G.S,run)}<div class="row"><button class="go" data-act="title" data-primary>${TX.newRun}</button></div></div>`;
@@ -775,7 +848,7 @@ function render(){
  /* Shop phase: the shop and the warm-up share the arena box, switched with the tabs above it (G.view); the shop comes first. */
  const prep=ph==='prep';viewtabs.hidden=!prep;shopview.innerHTML=prep?shopCard(run):'';shopview.hidden=!prep||G.view==='arena';
  if(prep)viewtabs.innerHTML=[['shop',TX.viewShop||'Shop'],['arena',TX.viewArena||'Warm-up']].map(([v,l])=>`<button data-act="view" data-v="${v}" aria-pressed="${(G.view==='arena'?'arena':'shop')===v}">${l}</button>`).join('');
- side.scrollTop=keep;left.scrollTop=keepL;shopview.scrollTop=keepV;fit();paintBall();fitStats(left);
+ side.scrollTop=keep;left.scrollTop=keepL;shopview.scrollTop=keepV;fit();setupBallView();fitStats(left);
  renderChips();renderCtl();renderOverlay();syncMusic();fixTips();
 }
 
@@ -808,7 +881,7 @@ function augCard(o){
   <div class="ac-art"${x?` data-tip="${x}"`:''}><i class="ac-glyph" aria-hidden="true">${esc(d.name.charAt(0))}</i>${icon('augments',o.id)}${o.badge||''}</div>
   <div class="ac-plate">${o.lead||''}<div class="ac-body">
    <div class="aug-h"><b class="ac-name">${d.name}</b>${owned?`<span class="live" id="lv${o.i}"></span>`:''}</div>
-   <p class="ac-text ac-clip"${x?` data-tip-extra="${x}"`:''}>${rich(augDesc(d))}</p>
+   <p class="ac-text ac-clip"${x?` data-tip-extra="${x}"`:''}>${rich(o.unc?uncDesc(d):augDesc(d))}</p>
    <div class="tags ac-clip"><span class="tg" data-tip="${esc(TX.tagTip||'')}">${rn} · ${d.tags.join(' · ')}</span>${o.notes||''}</div>
   </div>${o.foot||''}</div></${o.tag}>`;
 }
@@ -978,7 +1051,12 @@ function dragGhost(row,px,py){
  wrap.appendChild(c);document.body.appendChild(wrap);return wrap}
 const refreshPreview=()=>previewFight();   // a changed loadout changes the warm-up ball too
 function endPress(){if(press){clearTimeout(press.t);press=null}}
+/* Bolt Cutter pick mode (G.cutting = its bag index): a click on a glowing augment lifts its cap; right-click or Escape cancels. */
+function cancelCut(){if(G.cutting==null)return false;G.cutting=null;render();return true}
 document.addEventListener('pointerdown',e=>{
+ if(G.cutting!=null&&G.phase==='prep'&&G.run&&e.button===0){const row=e.target.closest&&e.target.closest('li.aug[data-drag]');
+  if(row&&!e.target.closest('button')){e.preventDefault();const k=+row.dataset.drag,id=G.run.augs[k]&&G.run.augs[k].id;
+   if(useCutter(G.run,G.cutting,k)){G.cutting=null;achUsed(G.run,'cutter');play('coin');saveRunSoon();render();const el=$('#aug'+k);if(el){el.classList.add('cut-done')}}else play('deny');return}}
  if(G.sellArm&&!(e.target.closest&&e.target.closest('#sellq')))disarmSell();
  if(G.phase!=='prep'||e.button>0)return;
  const offer=e.target.closest('#shopview .acard[data-offer]');
@@ -1024,10 +1102,10 @@ function endDrag(e,cancel){
  if(!drag||(e&&e.pointerId!==drag.id))return;
  const d=drag,bin=$('#sellbin'),bagEl=$('#bagbin');drag=null;document.body.classList.remove('drag-active','drag-offer');if(d.ghost)d.ghost.parentNode.removeChild(d.ghost);if(d.tag)d.tag.parentNode.removeChild(d.tag);if(d.btag)d.btag.parentNode.removeChild(d.btag);
  if(bagEl)bagEl.classList.remove('ok','armed');
- if(d.on&&!cancel&&d.bag){const g0=G.run.gold;if(d.offer!=null?bagAug(G.run,d.offer):bagOwned(G.run,d.i)){noteShop(G.run,g0,'bag-aug',true);refreshPreview();render();return}}   // into the bag
+ if(d.on&&!cancel&&d.bag){const g0=G.run.gold;if(d.offer!=null?bagAug(G.run,d.offer):bagOwned(G.run,d.i)){noteShop(G.run,g0,'bag-aug',true);if(d.offer!=null){audioOn();play('buy')}refreshPreview();render();return}}   // into the bag (bought from the shop: the purchase sound)
  if(d.offer!=null){if(d.opened)shopview.hidden=G.view==='arena';d.row.classList.remove('drag-src');return}
  if(d.on&&!cancel&&d.sell){const r=(bin||d.row).getBoundingClientRect();
-  if(sellAug(G.run,d.i)){noteShop(G.run,G.run.gold,'sell',true);sellFx(r.left+r.width/2,r.top+r.height/2);refreshPreview();render();return}}
+  if(sellAug(G.run,d.i)){noteShop(G.run,G.run.gold,'sell',true);audioOn();play('sell');sellFx(r.left+r.width/2,r.top+r.height/2);refreshPreview();render();return}}
  if(d.on&&!cancel&&d.to!=null&&moveAugTo(G.run,d.i,d.to)){audioOn();play('coin');render();return}
  d.row.classList.remove('drag-src');if(bin)bin.classList.remove('armed');if(d.opened)shopview.hidden=G.view==='arena';for(const r of dragRows())r.classList.remove('drop-above','drop-below');
 }
@@ -1046,17 +1124,20 @@ function disarmSell(){
  G.sellArm=null;clearTimeout(G.sellTimer);
  const q=$('#sellq');if(q){const c=q.closest('.acard');q.remove();if(c)c.classList.remove('arming')}   // no redraw here: a click may be in progress
 }
+document.addEventListener('contextmenu',e=>{if(G.cutting!=null){e.preventDefault();e.stopImmediatePropagation();cancelCut()}});   // right-click: cancel the Bolt Cutter
 document.addEventListener('contextmenu',e=>{   // right-click an item in the bag: sell it for half
- const it=e.target.closest&&e.target.closest('[data-act="item-use"]');if(it&&G.phase==='prep'&&G.run){e.preventDefault();if(sellItem(G.run,+it.dataset.i)){const r=it.getBoundingClientRect();sellFx(r.left+r.width/2,r.top+r.height/2);render()}return}
+ const it=e.target.closest&&e.target.closest('[data-act="item-use"]');if(it&&G.phase==='prep'&&G.run){e.preventDefault();if(sellItem(G.run,+it.dataset.i)){audioOn();play('sell');const r=it.getBoundingClientRect();sellFx(r.left+r.width/2,r.top+r.height/2);render()}return}
 });
 document.addEventListener('contextmenu',e=>{
  const row=e.target.closest&&e.target.closest('li.aug[data-drag]');if(!row||G.phase!=='prep')return;
  e.preventDefault();endPress();armSell(+row.dataset.drag);
 });
 /* The pop when an augment is sold: sound (assets.sounds.sell, else the pop) and a small burst at x,y on the page. */
-const QUIET_ACTS={buy:1,'bag-aug':1,tune:1,item:1,'item-sell':1,sell:1,'void-pick':1};   // shop actions that play no sound
+const QUIET_ACTS={'void-pick':1};   // shop actions that play no sound
+const SHOP_SND={buy:'buy','bag-aug':'buy',tune:'buy',item:'buy',sell:'sell','item-sell':'sell',reroll:'reroll'};   // assets.sounds keys; a failed buy stays silent, a failed reroll plays deny
+
 function sellFx(x,y){
- // no sound: buying and selling are silent
+ // the sound is played by the caller (assets.sounds.sell)
  if(reduce||!document.body.animate)return;
  for(let i=0;i<12;i++){const s=document.createElement('i'),a=Math.random()*TAU,d=24+Math.random()*36;
   s.className='popbit';s.style.left=x+'px';s.style.top=y+'px';s.style.background=i%3?TH.page.gold:TH.page.chalk;document.body.appendChild(s);
@@ -1264,7 +1345,7 @@ function drawBallMarks(b,S){
 function drawWeapon(b,w){
  ctx.save();
  if(w.mult>1){ctx.shadowColor=TH.page.gold;ctx.shadowBlur=10}   // a braced Lancer's spear glows
- else if(BL.weaponShadow&&BL.shadow){const L=sampleLight(b).dir,k=cv.width/AW,o=(BL.weaponShadowOffset||5)*k;ctx.shadowColor=rgba('#000000',BL.shadowOpacity);ctx.shadowBlur=0;ctx.shadowOffsetX=-L.x*o;ctx.shadowOffsetY=-L.y*o}   // the weapon's shadow on the floor, away from the light
+ else if(BL.weaponShadow&&BL.shadow){const L=sampleLight(b).dir,k=viewK||cv.width/AW,o=(BL.weaponShadowOffset||5)*k;ctx.shadowColor=rgba('#000000',BL.shadowOpacity);ctx.shadowBlur=0;ctx.shadowOffsetX=-L.x*o;ctx.shadowOffsetY=-L.y*o}   // the weapon's shadow on the floor, away from the light
  if(BL.weaponLight&&CAN_FILTER){const L=sampleLight(b).dir,f=1+(BL.weaponLight||0)*(Math.cos(w.ang)*L.x+Math.sin(w.ang)*L.y);if(Math.abs(f-1)>.01)ctx.filter='brightness('+f.toFixed(3)+')'}   // brighter when it points toward the light
  ctx.translate(b.x,b.y);ctx.rotate(w.ang);if(w.side)ctx.translate(0,w.side);   // side-by-side bows
  const r=b.r,e=r+w.len,im=IMG['weapon.'+w.type],C=TH.weapons;
@@ -1329,25 +1410,25 @@ const SHADES={},CAN_FILTER='filter' in ctx;
 /* Pixel layer: shadows, ball bodies and light pools are drawn on a small canvas (one pixel = PXL arena units) and scaled up without smoothing,
    so shading steps, the highlight, the outline and the mouse light come out as chunky pixels like the card frames. 0 = off (smooth). */
 const PXL=BL.pixelArt===false?0:(+BL.pixel||1.5);
-let pix=null,pg=null,lpix=null,lpg=null;
-function pixLayer(){if(!pix){pix=document.createElement('canvas');pix.width=Math.ceil(AW/PXL);pix.height=Math.ceil(AH/PXL);pg=pix.getContext('2d')}
- pg.setTransform(1,0,0,1,0,0);pg.clearRect(0,0,pix.width,pix.height);pg.setTransform(1/PXL,0,0,1/PXL,0,0);pg.imageSmoothingEnabled=false;return pg}
+let lpix=null,lpg=null,viewK=0;   // viewK: canvas pixels per arena unit while the your-ball window is drawn (0 = the arena)
 /* Pixel pass: shadows and ball bodies are worked out pixel by pixel on the small layer, so every edge is hard: no blended in-between colours.
    Same rules as the smooth drawing: tones stepped toward the light, a highlight, a coloured tint from the strongest nearby light, a 1 or 2 pixel
    outline (2 for your ball and bosses), the hit flash, and squash and stretch. Balls with their own sprite are left to drawTop(). */
 const RGB={};
 function rgbOf(c){if(RGB[c])return RGB[c];let m=/^#?([0-9a-f]{6})$/i.exec(c);let v;if(m)v=[0,2,4].map(i=>parseInt(m[1].substr(i,2),16));else{m=/rgba?\(([^)]+)\)/.exec(c);v=m?m[1].split(',').slice(0,3).map(Number):[255,255,255]}return RGB[c]=v}
-let pbuf=null,p32=null,pimg=null;
-function pixelPass(S,dt){
- const L_=pixLayer(),W=pix.width,H=pix.height,P=PXL;
- if(!pimg||pimg.width!==W){pimg=L_.createImageData(W,H);pbuf=pimg.data;p32=new Uint32Array(pbuf.buffer)}
- p32.fill(0);
+/* V is the part of the arena to work out: {ox, oy, w, h} in arena units, with its own small canvas kept on it. The arena itself is PMAIN;
+   the your-ball window passes a small square around your ball, on the same pixel grid, so it comes out pixel for pixel the same. */
+const PMAIN={ox:0,oy:0,w:AW,h:AH};
+function pixelPass(S,dt,V){
+ V=V||PMAIN;const P=PXL,ox=V.ox,oy=V.oy,W=Math.ceil(V.w/P),H=Math.ceil(V.h/P);
+ if(!V.c||V.c.width!==W||V.c.height!==H){V.c=document.createElement('canvas');V.c.width=W;V.c.height=H;V.g=V.c.getContext('2d');V.img=V.g.createImageData(W,H);V.p32=new Uint32Array(V.img.data.buffer)}
+ const p32=V.p32;p32.fill(0);
  const put=(i,r,g,b)=>{p32[i]=(255<<24)|(b<<16)|(g<<8)|r};
  // shadows (alpha only, black); the strongest wins where two overlap
  if(BL.shadow)for(const b of S.balls){if(!b.alive)continue;const sh=shadowsFor(b);
   for(const[cx,cy,ra,rb,an,al]of sh){const A=Math.round(al*255);if(A<4)continue;const ca=Math.cos(an),sa=Math.sin(an),R_=Math.max(ra,rb);
-   const x0=Math.max(0,Math.floor((cx-R_)/P)),x1=Math.min(W-1,Math.ceil((cx+R_)/P)),y0=Math.max(0,Math.floor((cy-R_)/P)),y1=Math.min(H-1,Math.ceil((cy+R_)/P));
-   for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const dx=(x+.5)*P-cx,dy=(y+.5)*P-cy,u=(dx*ca+dy*sa)/ra,v=(-dx*sa+dy*ca)/rb;if(u*u+v*v>1)continue;const i=y*W+x,cur=p32[i]>>>24;if(A>cur)p32[i]=A<<24}}}
+   const x0=Math.max(0,Math.floor((cx-R_-ox)/P)),x1=Math.min(W-1,Math.ceil((cx+R_-ox)/P)),y0=Math.max(0,Math.floor((cy-R_-oy)/P)),y1=Math.min(H-1,Math.ceil((cy+R_-oy)/P));
+   for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const dx=(x+.5)*P+ox-cx,dy=(y+.5)*P+oy-cy,u=(dx*ca+dy*sa)/ra,v=(-dx*sa+dy*ca)/rb;if(u*u+v*v>1)continue;const i=y*W+x,cur=p32[i]>>>24;if(A>cur)p32[i]=A<<24}}}
  // ball bodies
  const A_=TH.arena;
  for(const b of S.balls){if(!b.alive||IMG['ball.'+b.kind])continue;
@@ -1357,9 +1438,9 @@ function pixelPass(S,dt){
   const mx=b.x+L.x*r*.16,my=b.y+L.y*r*.16,bx=b.x+L.x*r*.3,by=b.y+L.y*r*.3,hx=b.x+L.x*r*.45,hy=b.y+L.y*r*.45,wx=hx+L.x*r*.04,wy=hy+L.y*r*.04,hr=Math.max(r*.2,P*.9),wr=Math.max(r*.08,P*.55);
   const T=ls.top,tA=T&&T.w>.05?Math.min(.32,T.w*.16):0,TC=tA?rgbOf(T.col):null,tx=T?b.x+T.x*r*.55:0,ty=T?b.y+T.y*r*.55:0,fl=b.flash>0;
   const ca=sh?Math.cos(sh.a):1,sa=sh?Math.sin(sh.a):0,sx=sh?sh.sx:1,sy=sh?sh.sy:1,ext=r*Math.max(sx,sy)+P;
-  const x0=Math.max(0,Math.floor((b.x-ext)/P)),x1=Math.min(W-1,Math.ceil((b.x+ext)/P)),y0=Math.max(0,Math.floor((b.y-ext)/P)),y1=Math.min(H-1,Math.ceil((b.y+ext)/P));
+  const x0=Math.max(0,Math.floor((b.x-ext-ox)/P)),x1=Math.min(W-1,Math.ceil((b.x+ext-ox)/P)),y0=Math.max(0,Math.floor((b.y-ext-oy)/P)),y1=Math.min(H-1,Math.ceil((b.y+ext-oy)/P));
   for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
-   let dx=(x+.5)*P-b.x,dy=(y+.5)*P-b.y;
+   let dx=(x+.5)*P+ox-b.x,dy=(y+.5)*P+oy-b.y;
    if(sh){const u=(dx*ca+dy*sa)/sx,v=(-dx*sa+dy*ca)/sy;dx=u*ca-v*sa;dy=u*sa+v*ca}   // back into the ball's round shape
    const d=Math.hypot(dx,dy);if(d>r)continue;
    const px=b.x+dx,py=b.y+dy,i=y*W+x;
@@ -1372,7 +1453,7 @@ function pixelPass(S,dt){
    if(tA&&Math.hypot(px-tx,py-ty)<r*.85){R0=Math.min(255,R0+TC[0]*tA);G0=Math.min(255,G0+TC[1]*tA);B0=Math.min(255,B0+TC[2]*tA)}
    if(fl){R0+=(255-R0)*.8;G0+=(255-G0)*.8;B0+=(255-B0)*.8}
    put(i,R0|0,G0|0,B0|0)}}
- pg.putImageData(pimg,0,0);ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(pix,0,0,AW,AH);ctx.restore();
+ V.g.putImageData(V.img,0,0);ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(V.c,ox,oy,V.w,V.h);ctx.restore();
 }
 /* Pixel effects: particles, rings, lightning, cracks and the speed trail are drawn as squares on the same grid as the pixel layer (PXL),
    each grid square at most once per shape, so they read as pixel art and fade evenly. */
@@ -1399,8 +1480,9 @@ function rollBall(b){
 function mixHex(a,b,t){const h=x=>{x=String(x);const r=/rgba?\(([^)]+)\)/.exec(x);if(r)return r[1].split(',').slice(0,3).map(Number);x=x.replace('#','');return[0,2,4].map(i=>parseInt(x.substr(i,2),16))},A=h(a),B=h(b);return'rgb('+A.map((v,i)=>Math.round(v+(B[i]-v)*t)).join(',')+')'}
 function shades(col){return SHADES[col]||(SHADES[col]={dark:mixHex(col,'#140a1e',.45),mid:mixHex(col,'#140a1e',.18),base:col,lit:mixHex(col,'#ffffff',.3),band:mixHex(col,'#ffffff',.55)})}
 let lightPt=null,lightAt={x:-AW*.4,y:-AH*.6};   // lightPt: where the mouse is, in arena units; lightAt eases toward it
-document.addEventListener('pointermove',e=>{if(e.pointerType==='touch'||!BL.mouseLight)return;const r=cv.getBoundingClientRect();if(!r.width)return;lightPt={x:(e.clientX-r.left)/r.width*AW,y:(e.clientY-r.top)/r.height*AH}});
-document.documentElement.addEventListener('pointerleave',()=>{lightPt=null});
+let mouseAt=null;   // the mouse on the page (client px), for the your-ball window's light
+document.addEventListener('pointermove',e=>{if(e.pointerType==='touch'||!BL.mouseLight)return;mouseAt={x:e.clientX,y:e.clientY};const r=cv.getBoundingClientRect();if(!r.width)return;lightPt={x:(e.clientX-r.left)/r.width*AW,y:(e.clientY-r.top)/r.height*AH}});
+document.documentElement.addEventListener('pointerleave',()=>{lightPt=null;mouseAt=null});
 function stepLight(dt){const t=lightPt||{x:-AW*.4,y:-AH*.6},k=1-Math.exp(-dt*(BL.lightEase||3));lightAt.x+=(t.x-lightAt.x)*k;lightAt.y+=(t.y-lightAt.y)*k}   // eases toward the mouse
 /* The light hangs lightHeight above the table, so a ball right under the mouse is lit from straight above (centred highlight, shadow underneath)
    and the lighting turns smoothly as the mouse passes over a ball instead of flipping. Returns the sideways part of the light direction (length 0 to 1). */
@@ -1579,7 +1661,7 @@ function liveDom(){
  if(G.phase!=='fight')return;
  (run.void||[]).forEach((id,k)=>{const d=AUG[id],lv=document.getElementById('lvv'+k);if(lv&&d&&d.live){const s=d.live(srcState(run,'void:'+id),S,d.v)||'';if(lv.textContent!==s)lv.textContent=s}});
  run.augs.forEach((a,i)=>{const el=document.getElementById('aug'+i);if(!el)return;if(S.off)el.classList.toggle('off',S.off.has(a));el.classList.toggle('on',S.pulses[i]!=null&&S.t-S.pulses[i]<.3);
-  const sh=a.id==='mirror'&&a.sh&&AUG[a.sh.id]?a.sh:null,d=AUG[sh?sh.id:a.id],lv=document.getElementById('lv'+i);if(lv&&d&&d.live){const s=d.live(sh||a,S,d.v)||'';if(lv.textContent!==s)lv.textContent=s}});
+  const sh=a.id==='mirror'&&a.sh&&AUG[a.sh.id]?a.sh:null,d=AUG[sh?sh.id:a.id],lv=document.getElementById('lv'+i);if(lv&&d&&d.live){const s=d.live(sh||a,S,augV(sh?run.augs[i+1]:a,d))||'';if(lv.textContent!==s)lv.textContent=s}});
 }
 
 /* ---------- 7. main loop ---------- */
@@ -1600,7 +1682,7 @@ function frame(ts){
   if(G.phase==='title'&&S.done){G.demoWait+=dt;if(G.demoWait>1.6){G.demoWait=0;startDemo()}}
  }
  Impact.tick(performance.now());holdTick(performance.now());
- {const t0=performance.now();draw(G.hold>0?0:dt);watchFrame(performance.now()-t0,dt)}Impact.draw();liveDom();
+ {const t0=performance.now();draw(G.hold>0?0:dt);watchFrame(performance.now()-t0,dt)}Impact.draw();drawBallView(dt);liveDom();
  requestAnimationFrame(frame);
 }
 function fit(){
@@ -1632,7 +1714,10 @@ const ACH=makeAchievements({G,TX,$,esc,fmt,play,renderCtl,closeSettings:()=>clos
 const {achShopSeen,achSetup,achBadge,openAch,closeAch,renderAch,achEvaluate,achFightStart,achFightEnd,achTick,achShop,achUsed}=ACH;
 /* data is the last snapshot when the page is hot-swapped to a new version, or {} on a fresh load. */
 function start(data){
- loadPrefs();loadProfile();applyTheme();loadAssets();settingsSetup();achSetup();
+ loadPrefs();loadProfile();applyTheme();const wait=loadAssets();settingsSetup();achSetup();
+ preload(wait).then(()=>startGame(data));
+}
+function startGame(data){
  const r=data&&data.run,usable=r&&r.enc&&r.shop&&WEAPONS[r.weapon]&&r.augs.every(a=>AUG[a.id])&&r.trophies.every(id=>TROPHY[id]);
  if(usable){G.run=r;try{if(r.pending){r.pending=r.pending.filter(id=>TROPHY[id]);if(!r.pending.length)r.pending=null}if(r.plan&&r.planTier===r.tier&&r.plan[r.stage])r.enc=r.plan[r.stage];else planTier(r);rollShop(r);fit();toPrep()}catch(e){fit();toTitle()}}else{fit();toTitle()}
  window.GAME_STARTED=true;

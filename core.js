@@ -68,6 +68,24 @@ const LTN=Object.assign({percent:50,max:8,range:220,showAt:2,heavyAt:4,massiveAt
 const GLOBALS={miniPower:RULES.minis.powerPercent,miniMax:RULES.minis.safetyLimit||60,poisonDps:RULES.combat.poisonDamagePerStackPerSecond,burnDps:RULES.combat.burnDamagePerStackPerSecond,critMult:RULES.player.critMult,armorCap:RULES.combat.armorMaxReductionPercent,chillSlow:ST.chillSlowPercent,shockPct:ST.shockPercent,shockMax:ST.shockMax,lightningPct:LTN.percent,lightningMax:LTN.max,chillMax:ST.chillMax,freezeSeconds:ST.freezeSeconds,burnPower:RULES.combat.burnPowerPercentPerStack||0};
 function tpl(s,vals){return String(s==null?'':s).replace(/\{(\w+)\}/g,(m,k)=>vals&&k in vals?f1v(vals[k]):k in GLOBALS?f1v(GLOBALS[k]):m)}
 function f1v(v){return typeof v==='number'?f1(v):String(v)}
+/* Weapon variants (weaponName, weaponText, weaponTip in the data): an augment, tune-up, trophy or item can have its own name and card text for one
+   weapon (Fists, Bow). def.name and def.desc then follow the weapon being played: WCUR.f() names it (ui.js sets it to the current run's weapon;
+   headless runs leave it null, so the base name and text). baseName and baseDesc keep the defaults; nameW and descW the variants. */
+const WCUR={f:null};
+const curWeapon=()=>WCUR.f?WCUR.f():null;
+function wVariants(o,d,vals){
+ o.baseName=o.name;o.baseDesc=o.desc;if(o.tip!=null)o.baseTip=o.tip;
+ if(d.weaponText){o.descW={};for(const w in d.weaponText)if(w[0]!=='_')o.descW[w]=tpl(d.weaponText[w],vals)}
+ if(d.weaponName){o.nameW={};for(const w in d.weaponName)if(w[0]!=='_')o.nameW[w]=d.weaponName[w]}
+ if(d.weaponTip){o.tipW={};for(const w in d.weaponTip)if(w[0]!=='_')o.tipW[w]=d.weaponTip[w]}
+ const pick=(m,b)=>function(){const w=curWeapon();return w&&this[m]&&this[m][w]!=null?this[m][w]:this[b]};
+ if(o.nameW)Object.defineProperty(o,'name',{get:pick('nameW','baseName'),enumerable:true,configurable:true});
+ if(o.descW)Object.defineProperty(o,'desc',{get:pick('descW','baseDesc'),enumerable:true,configurable:true});
+ if(o.tipW)Object.defineProperty(o,'tip',{get:pick('tipW','baseTip'),enumerable:true,configurable:true});
+ return o}
+/* A def's name or text for a given weapon (the Unlocks tab lists every version). */
+function nameFor(o,w){return o.nameW&&o.nameW[w]||o.baseName||o.name}
+function descFor(o,w){return o.descW&&o.descW[w]||o.baseDesc||o.desc}
 
 const WEAPONS={};
 for(const k of dkeys(DATA.weapons)){const w=DATA.weapons[k];
@@ -401,6 +419,9 @@ const splitOn=S=>!!(S.twins&&S.twins.some(t=>t.alive));
 /* How hard your side pushes on a passed-on or Mini knock: your Knockback, or Impact on Bare Fists (they have no blade, so no Knockback). */
 const pushStat=S=>S.P.W.fist?S.P.impact:S.P.kb;   // Bare Fists: Impact is their Knockback
 const nearestEnemy=S=>{const p=S.player;return enemies(S).sort((x,y)=>Math.hypot(x.x-p.x,x.y-p.y)-Math.hypot(y.x-p.x,y.y-p.y))[0]};
+/* Live-stat helpers for augments whose bonus is worked out from another stat (Velocity, Ironclad): the change since fight start. */
+function velExtra(a,S,v){const s0=a.f.s;if(!s0||!S.P||!S.ramp||!S.balls)return 0;const s1=Math.min(capOf(S.run,'spd'),S.P.spd*(1+S.ramp.spd)*(S.chill||1));return Math.floor(s1/v.speedPer)-Math.floor(Math.min(s0,capOf(S.run,'spd'))/v.speedPer)}
+function ironExtra(a,S,v){const r=S.ramp&&S.ramp.armor||0;if(a.f.ar==null||!r)return 0;return Math.floor(Math.max(0,a.f.ar+r)*v.power)-Math.floor(Math.max(0,a.f.ar)*v.power)}
 const AUG_CODE={
  // bounce
  rubber:{onBounce(a,S,b,v){a.f.c=Math.min(v.max,(a.f.c||0)+1);return true},
@@ -422,6 +443,10 @@ const AUG_CODE={
  glass:{stats(a,S,P,v){P.hp*=v.hpPercent/100},onHit(a,S,c,v){c.mult*=v.mult;return true}},
  // crit
  coin:{stats(a,S,P,v){P.crit+=v.percent/100}},
+ /* Spin Doctor: Crit from your weapon's live Spin (Bow: Attack Speed). Kept in the fight's ramp Crit and updated every tick, so it follows Spin up
+    and down during the fight (Daggers' Ramp, Chill...). a.f.b: what it has added right now. */
+ spindoc:{onTick(a,S,dt,v){const w=S.player&&S.player.ws[0],b=w&&w.spin>0?Math.min(v.max,w.spin*v.percent)/100:0,d=b-(a.f.b||0);if(Math.abs(d)>1e-9){S.ramp.crit+=d;a.f.b=b}},
+  live:(a,S,v)=>a.f.b?'+'+Math.round(a.f.b*100)+'%':''},
  eye:{stats(a,S,P,v){P.critMult+=v.bonus}},
  jackpot:{onHit(a,S,c,v){if(c.crit&&(a.f.g||0)<v.max){a.f.g=(a.f.g||0)+v.gold;S.gold+=v.gold;return true}}},
  exec:{onHit(a,S,c,v){const t=c.target;if(c.crit&&t.hp/t.maxhp<v.hpPercent/100){if(t.boss)c.mult*=v.bossMult;else c.kill=true;return true}}},
@@ -448,7 +473,10 @@ const AUG_CODE={
  /* Armor build (16 Nov 2026): Tempered Plate grows each won fight (a.n), Stone Heart turns Max HP into Armor, Ironclad turns Armor into Power. */
  forged:{stats(a,S,P){P.armor+=a.n||0},onWin(a,S,lines,v){a.n=(a.n||0)+v.armor},info:a=>tpl(DATA.text.currently,{value:'+'+f1(a.n||0)+' '+DATA.text.statNames.armor})},
  stoneheart:{stats(a,S,P,v){P.armor+=Math.floor(P.hp/v.hpPer)}},
- ironclad:{stats(a,S,P,v){if(P.armor>0)P.pow+=Math.floor(P.armor*v.power)}},
+ /* Ironclad: Power from Armor. Armor gained during the fight (Fists' Ramp) adds Power too. a.f.ar: Armor at this socket at fight start. */
+ ironclad:{stats(a,S,P,v){a.f.ar=P.armor;if(P.armor>0)P.pow+=Math.floor(P.armor*v.power)},
+  onHit(a,S,c,v){const x=ironExtra(a,S,v);if(x){c.power+=x;return true}},
+  live:(a,S,v)=>a.f.ar!=null?'+'+(Math.floor(Math.max(0,a.f.ar)*v.power)+ironExtra(a,S,v)):''},
  /* ---------- Void augments (Night Market, 16 Nov 2026). They take no socket, can't be sold, run after every augment (source kind 'void'). ---------- */
  /* Empty Hands: no weapon (Bare Fists: no body-hit damage) and no On hit effects, except on slams: an enemy you knocked that hits a wall or another
     enemy within window takes percent% Power x Mult as a hit that triggers On hit effects. Contacts push with Impact + Knockback, like Bare Fists. */
@@ -483,7 +511,7 @@ const AUG_CODE={
   onHit(a,S,c,v){const k=a.f.k||0;if(k){c.mult*=1+v.mult*k;return true}},live:(a,S,v)=>a.f.k?'×'+f1(1+v.mult*a.f.k):''},
  /* Distant Star: weapon blades and projectiles pass through enemies closer than reach (edge to edge, from the ball that swings or shot them; step());
     every weapon and projectile hit that lands gets ×mult. */
- vstar:{stats(a,S,P,v){P.minReach=v.reach},onHit(a,S,c,v){if(c.src==='weapon'||c.src==='proj'){c.mult*=v.mult;return true}}},
+ vstar:{stats(a,S,P,v){P.minReach=v.reach;P.minArrow=v.arrowRange==null?null:v.arrowRange},onHit(a,S,c,v){if(c.src==='weapon'||c.src==='proj'){c.mult*=v.mult;return true}}},
  /* Retribution: what your Armor blocked from a hit (raw - taken) goes back to the attacker, times percent and your Mult on that enemy (dotMult). */
  retrib:{onHurt(a,S,x,v){const at=x.att;if(!at||!at.alive||at.team!==1||!(x.raw>x.d))return;const amt=(x.raw-x.d)*v.percent/100*dotMult(S,at);
   const k=S.hitKey;S.hitKey='aug:retrib';damage(S,at,amt,'aoe');S.hitKey=k;fx(S,{k:'spark',x:at.x,y:at.y});return true}},
@@ -621,7 +649,11 @@ const AUG_CODE={
  // speed, size, sockets
  adrenaline:{onHurt(a,S,x,v){if(!a.f.on){S.ramp.spd+=v.percent/100;a.f.on=1}a.f.until=S.t+v.seconds;return true},
   onTick(a,S,dt,v){if(a.f.on&&S.t>a.f.until){S.ramp.spd-=v.percent/100;a.f.on=0}}},
- velocity:{stats(a,S,P,v){P.pow+=Math.floor(P.spd/v.speedPer)}},
+ /* Velocity: Power from Speed. Fight start: your Speed at this socket (counts augments above). During the fight it follows your live Speed: Speed
+    gained or lost since the start (Pinball, Fists' Ramp, Chill, up to the Speed cap) changes the Power on each hit. a.f.s: Speed at this socket. */
+ velocity:{stats(a,S,P,v){a.f.s=P.spd;P.pow+=Math.floor(P.spd/v.speedPer)},
+  onHit(a,S,c,v){const x=velExtra(a,S,v);if(x){c.power+=x;return true}},
+  live:(a,S,v)=>a.f.s?'+'+(Math.floor(a.f.s/v.speedPer)+velExtra(a,S,v)):''},
  terminal:{onHit(a,S,c,v){const sp=S.player.spd+S.over.spd,m=1+v.mult*Math.max(0,sp-S.P.W.spd)/v.speedPer;if(m>1){c.mult*=m;return true}},
   live:(a,S,v)=>'×'+f1(1+v.mult*Math.max(0,S.player.spd+S.over.spd-S.P.W.spd)/v.speedPer)},
  colossus:{onHit(a,S,c,v){c.mult*=1+v.mult*S.player.maxhp/v.hpPer;return true},live:(a,S,v)=>'×'+f1(1+v.mult*S.player.maxhp/v.hpPer)},
@@ -698,6 +730,7 @@ const SHOW_POW={
  specialist(a,S,x,v){const k=a.f.k||0;if(k){x.pinc+=v.percent/100*k;shNote(x,'pow','+'+f1(v.percent*k)+'% Power')}},
 };
 const SHOW_CRIT={
+ spindoc(a,S,x,v){if(x.live)return;const w=S.player.ws[0];if(w&&w.spin>0)x.c+=Math.min(v.max,w.spin*v.percent)/100},   // in a fight it is already in the ramp Crit
  dice(a,S,x,v){if(x.live&&(S.hitCount+1)%v.every===0){x.c=Math.max(x.c,1);shNote(x,'crit','100% (this hit)')}else shNote(x,'crit','100% every '+v.every+' hits',TXC('everyN'))},
  mass(a,S,x,v){if(!x.live)shNote(x,'crit','+'+f1(v.percent)+'% Crit per hit',TXC('thisFight'))},
  vdice(a,S,x,v){shNote(x,'crit',tpl(DATA.text.snakeEyesNote||'+{bonus} Crit multiplier. Hits that don\'t Crit miss',{bonus:f1(v.bonus)}))},
@@ -753,16 +786,24 @@ function statView(S,withLines){
  return{pow:a.p,powB:b.p-a.p,mult:a.m,multB:b.m-a.m,hit:a.p*a.m,hitB:b.p*b.m-a.p*a.m,crit:Math.min(1,a.c),fist,lines,live}
 }
 const RAR=DATA.rarities.map(r=>r.name),COST=DATA.rarities.map(r=>r.cost);
+/* Bolt Cutter (consumable "cutter"): an augment with "cap" in the data can have its cap lifted for the rest of the run (a.unc on that socketed
+   augment). Its hooks then get vU, a copy of its values with the cap values set very high. augV(a,def) is the values a hook should read. */
+const UNCAP_BIG=1e9;
+const augV=(a,def)=>a&&a.unc&&def.vU?def.vU:def.v;
+const canCut=a=>!!(a&&!a.unc&&AUG[a.id]&&AUG[a.id].capKeys);
+function useCutter(run,i,k){const b=run.bag&&run.bag[i],a=run.augs[k];if(!b||b.id!=='cutter'||!canCut(a))return false;run.bag.splice(i,1);a.unc=1;return true}
 const AUG={};
 for(const id of dkeys(DATA.augments)){const d=DATA.augments[id];
  if(!AUG_CODE[id])CORE_PROBLEMS.push('augments.'+id+' is in game-data.json but has no code in core.js (AUG_CODE). A new augment needs code as well as data.');
  AUG[id]=Object.assign({id,name:d.name,rar:Math.max(0,RAR.indexOf(d.rarity)),tags:d.tags||[],desc:tpl(d.text,d.values),v:d.values||{}},AUG_CODE[id]||{});
- if(d.weaponText){AUG[id].descW={};for(const w in d.weaponText)AUG[id].descW[w]=tpl(d.weaponText[w],d.values)}   /* card text while playing that weapon */if(SHOW_MULT[id])AUG[id].showMult=SHOW_MULT[id];if(SHOW_POW[id])AUG[id].showPow=SHOW_POW[id];if(SHOW_CRIT[id])AUG[id].showCrit=SHOW_CRIT[id]}
+ wVariants(AUG[id],d,d.values||{});   /* name and card text while playing that weapon */
+ if(d.cap&&Array.isArray(d.cap.keys)){AUG[id].capKeys=d.cap.keys.slice();AUG[id].capText=tpl(d.cap.text,d.values);const u=Object.assign({},AUG[id].v);for(const k of d.cap.keys)u[k]=UNCAP_BIG;AUG[id].vU=u}   // Bolt Cutter: values with the caps lifted
+if(SHOW_MULT[id])AUG[id].showMult=SHOW_MULT[id];if(SHOW_POW[id])AUG[id].showPow=SHOW_POW[id];if(SHOW_CRIT[id])AUG[id].showCrit=SHOW_CRIT[id]}
 
 const TUNE={},TUNE_IDS=['hp','pow','spd','spin','reach','armor','crit','regen','knock','impact','mini'];
 /* The eleven fixed ids, then any cap tune-ups (an entry with "cap": spd, spin, blades, volley or armor). */
 for(const k of Object.keys(DATA.tuneUps))if(k[0]!=='_'&&!TUNE_IDS.includes(k)&&DATA.tuneUps[k]&&(CAP_KEYS.includes(DATA.tuneUps[k].cap)||k==='blade'||k==='size'))TUNE_IDS.push(k);   // 'blade': +1 weapon per purchase
-for(const k of TUNE_IDS){const d=DATA.tuneUps[k];TUNE[k]={name:d.name,desc:tpl(d.text,{amount:d.amount}),amount:d.amount,weight:d.weight==null?1:d.weight,cap:d.cap||null,cost:d.cost,costStep:d.costStep}}   // weight: how often it shows up in the shop (1 = normal)
+for(const k of TUNE_IDS){const d=DATA.tuneUps[k];TUNE[k]=wVariants({name:d.name,desc:tpl(d.text,{amount:d.amount}),tip:d.tip==null?null:d.tip,amount:d.amount,weight:d.weight==null?1:d.weight,cap:d.cap||null,cost:d.cost,costStep:d.costStep},d,{amount:d.amount})}   // weight: how often it shows up in the shop (1 = normal)
 /* Trophy behaviour by id. Trophies are a source (section 4): they can use any hook an augment can, with the same signature, and run before
    every augment. stats(t,S,P,v) runs when the player's stats are worked out. Rule changes (weak, coupon...) are checked by id where they apply. */
 const TROPHY_CODE={
@@ -785,7 +826,7 @@ const TROPHY_CODE={
 const TROPHY={};
 for(const id of dkeys(DATA.trophies)){const d=DATA.trophies[id];
  if(!TROPHY_CODE[id])CORE_PROBLEMS.push('trophies.'+id+' is in game-data.json but has no code in core.js (TROPHY_CODE).');
- TROPHY[id]=Object.assign({id,name:d.name,desc:tpl(d.text,d.values),v:d.values||{},tags:d.tags||[],weight:d.weight==null?1:d.weight,legendary:!!d.legendary},TROPHY_CODE[id]||{})}
+ TROPHY[id]=wVariants(Object.assign({id,name:d.name,desc:tpl(d.text,d.values),v:d.values||{},tags:d.tags||[],weight:d.weight==null?1:d.weight,legendary:!!d.legendary},TROPHY_CODE[id]||{}),d,d.values||{})}
 const has=(run,id)=>run.trophies.includes(id)&&!!TROPHY[id];
 const nHas=(run,id)=>TROPHY[id]?run.trophies.filter(x=>x===id).length:0;   // how many times a trophy was taken (legendary ones can repeat)
 
@@ -813,6 +854,7 @@ const ITEM_CODE={
  aegis:{onTick(t,S,dt,v){const p=S.player;if(t.f.u||p.hp>p.maxhp*v.hpPercent/100)return;t.f.u=1;p.inv=Math.max(p.inv,v.seconds);fx(S,{k:'ring',x:p.x,y:p.y,r:p.r+30,col:DATA.theme.page.gold});snd(S,'coin');return true}},
  smoke:{onStart(t,S,x,v){for(const e of enemies(S))freeze(S,e,v.seconds);return true}},
  crystal:{},   // used from the bag in the shop: opens the Night Market (openMarket)
+ cutter:{},   // Bolt Cutter: used from the bag in the shop on one augment with a cap (useCutter)
  ticket:{},   // Free Shop Ticket (legendary trophy): used from the bag in the shop (useTicket)
  growth:{stats(t,S,P,v){inc(P,'size',v.percent/100)}},
  minibox:{onStart(t,S,x,v){for(let i=0;i<v.count;i++)spawnMini(S);return true}},
@@ -824,10 +866,10 @@ const ITEM_CODE={
 function rampWith(W,add){const r=Object.assign({},W.rampDef);for(const k in add)if(k in r)r[k]=k==='hitsPerArrow'?Math.max(1,r[k]-add[k]):+(r[k]+add[k]).toFixed(2);return tpl(DATA.weapons[W.id].rampText,r)}
 const ITEM={};
 for(const id of dkeys(DATA.consumables||{})){const d=DATA.consumables[id];if(!ITEM_CODE[id])CORE_PROBLEMS.push('consumables.'+id+' is in game-data.json but has no code in core.js (ITEM_CODE).');
- ITEM[id]=Object.assign({id,name:d.name,desc:tpl(d.text,d.values),cost:d.cost,v:d.values||{},tags:[],weight:d.weight==null?1:d.weight},ITEM_CODE[id]||{})}
+ ITEM[id]=wVariants(Object.assign({id,name:d.name,desc:tpl(d.text,d.values),cost:d.cost,v:d.values||{},tags:[],weight:d.weight==null?1:d.weight},ITEM_CODE[id]||{}),d,d.values||{})}
 addSourceKind({kind:'item',stage:'early',list:run=>(run.active||[]).filter(id=>ITEM[id]).map(id=>({def:ITEM[id],st:srcState(run,'item:'+id),v:ITEM[id].v}))});
 function buyItem(run,i){const o=run.shop.items&&run.shop.items[i];if(!o||o.sold)return false;run.bag=run.bag||[];if(run.bag.length>=bagSize(run))return false;const c=itemCost(run,o.id);if(run.gold<c)return false;run.gold-=c;o.sold=true;run.bag.push({id:o.id,use:false});return true}
-function toggleItem(run,i){const b=run.bag&&run.bag[i];if(!b||b.aug)return false;b.use=!b.use;return true}
+function toggleItem(run,i){const b=run.bag&&run.bag[i];if(!b||b.aug||b.id==='cutter'||b.id==='crystal'||b.id==='ticket')return false;b.use=!b.use;return true}
 function sellItem(run,i){const b=run.bag&&run.bag[i];if(!b)return false;run.gold+=b.aug?sellValue(run,b.aug):Math.floor(ITEM[b.id].cost/2);run.bag.splice(i,1);return true}
 /* Bagging an augment: buy a shop augment into the item bag instead of a socket (one bagged augment at a time; it takes a bag slot and does nothing
    there). Socket it later from the bag when there is room (unbagAug). Bag entry: {aug: id}. */
@@ -879,8 +921,8 @@ function fire(S,hook,x){
   if(augs[i].id==='mirror'){const nb=augs[i+1];if(!nb||nb.id==='mirror'||isOff(S,nb)||!AUG[nb.id])continue;def=AUG[nb.id];if(!a.sh||a.sh.id!==nb.id)a.sh={id:nb.id,n:0,f:{}};a=a.sh}
   const fn=def[hook];if(!fn)continue;
   const rep_=(i>0&&augs[i-1].id==='resonator'&&!isOff(S,augs[i-1])?2:1)*(echo?(AUG.vecho.v.times||2):1);   // Resonator: the augment below it triggers twice; Echoing Void repeats the kept sockets
-  const key=augs[i].id==='mirror'?'mirror':def.id;
-  for(let r=0;r<rep_;r++){if(call(r?'resonator':key,def,fn,a,def.v)&&S.pulses){S.pulses[i]=S.t||0;if(r)S.pulses[i-1]=S.t||0}}
+  const key=augs[i].id==='mirror'?'mirror':def.id,vv=augV(augs[i].id==='mirror'?augs[i+1]:augs[i],def);   // Bolt Cutter: a Mirror Ball copy is uncapped when the augment it copies is
+  for(let r=0;r<rep_;r++){if(call(r?'resonator':key,def,fn,a,vv)&&S.pulses){S.pulses[i]=S.t||0;if(r)S.pulses[i-1]=S.t||0}}
  }
  if(!tw)for(const e of L.late){const fn=e.def[hook];if(fn)call(e.def.id,e.def,fn,e.st,e.v)}
  S.cur=prev;
@@ -936,9 +978,13 @@ function overflowMult(S){const P=S.P,cb=RULES.combat,o=S.over;let m=0;
  if(+OVF.bladesToMult>0)m+=P.over.blades/4*OVF.bladesToMult;
  return m}
 /* Works out the player's stats for a fight: weapon + tune-ups, then every source's stats hook (trophies, augments top to bottom, late sources), then the layers. */
+/* Max HP from bosses beaten: run.bossHp adds up what each boss gave (hpPerBossBeaten; endless bosses endlessHpPerBoss + endlessHpStepPerTier per
+   endless tier after the first). Runs saved before this only have run.grown (bosses beaten), at hpPerBossBeaten each. */
+function bossHp(run){return run.bossHp!=null?run.bossHp:RULES.player.hpPerBossBeaten*(run.grown||0)}
+function bossHpFor(tier){const pr=RULES.player,k=tier-RULES.run.tiersToWin;return k>0&&pr.endlessHpPerBoss!=null?pr.endlessHpPerBoss+(pr.endlessHpStepPerTier||0)*(k-1):pr.hpPerBossBeaten}
 function calcPlayer(run,S){
  const W=WEAPONS[run.weapon],t=run.tune,pr=RULES.player;
- const P={W,hp:pr.baseHp+TUNE.hp.amount*t.hp+pr.hpPerBossBeaten*(run.grown||0),pow:W.pow+TUNE.pow.amount*t.pow,mult:1,spd:W.spd*(1+TUNE.spd.amount/100*t.spd),spin:W.spin*(1+TUNE.spin.amount/100*t.spin),reach:W.reach*(1+TUNE.reach.amount/100*t.reach),size:pr.radius*(1+(TUNE.size?TUNE.size.amount/100*(t.size||0):0)),armor:TUNE.armor.amount*t.armor,
+ const P={W,hp:pr.baseHp+TUNE.hp.amount*t.hp+bossHp(run),pow:W.pow+TUNE.pow.amount*t.pow,mult:1,spd:W.spd*(1+TUNE.spd.amount/100*t.spd),spin:W.spin*(1+TUNE.spin.amount/100*t.spin),reach:W.reach*(1+TUNE.reach.amount/100*t.reach),size:pr.radius*(1+(TUNE.size?TUNE.size.amount/100*(t.size||0):0)),armor:TUNE.armor.amount*t.armor,
   crit:pr.critChancePercent/100+TUNE.crit.amount/100*t.crit,critMult:pr.critMult,regen:TUNE.regen.amount*t.regen,blades:W.blades+(TUNE.blade&&!W.fist?TUNE.blade.amount*(t.blade||0):0),bounceX:1,rampX:1,projBounce:0,projExtra:0,poisonX:1,burnX:1,burnDecay:1,cat:null,kb:W.kb*(1+TUNE.knock.amount/100*(t.knock||0)),impact:(RULES.player.impact||0)+W.impact+TUNE.impact.amount*(t.impact||0),frozenX:1,rampAdd:{},burnGrow:0,domino:null,sweep:0,miniHpX:1,miniDmgX:1,miniArmor:0,miniRegen:0,hurtInv:0,miniSpd:0,miniKb:0,miniProc:0};
  P.inc={};P.more={};P.log={};
  if(W.fist&&t.knock)P.inc.impact=TUNE.knock.amount/100*t.knock;   // Bare Fists: Counterweight adds +% Impact (Knockback is Impact there)
@@ -979,7 +1025,7 @@ function newFight(run,o){
  const T=run.tier,enc=run.enc;
  {const wk=(has(run,'weak')?1-TROPHY.weak.v.percent/100:1)*(has(run,'weakL')?1-TROPHY.weakL.v.percent/100:1),Z=tierScale(T);S.hs=Z.hs*wk;S.bhs=Z.bhs*wk*(T===1?(RULES.scaling.firstBossHpPercent||100)/100:1);S.ds=Z.ds}
  S.refHp=IMP?(IMP.minReferenceHp||0)*S.hs:0;S.hold=false;S.endlessFight=T>RULES.run.tiersToWin;
- if(!S.preview&&!o.keepItems){run.active=(run.bag||[]).filter(x=>x.use&&ITEM[x.id]&&x.id!=='crystal').map(x=>x.id);run.bag=(run.bag||[]).filter(x=>!x.use||x.id==='crystal')}   // bagged augments (x.aug) are never "used"   // items switched on are used up now
+ if(!S.preview&&!o.keepItems){run.active=(run.bag||[]).filter(x=>x.use&&ITEM[x.id]&&x.id!=='crystal'&&x.id!=='cutter').map(x=>x.id);run.bag=(run.bag||[]).filter(x=>!x.use||x.id==='crystal'||x.id==='cutter')}   // bagged augments (x.aug) are never "used"   // items switched on are used up now
  S.lock=!S.preview&&(run.active||[]).includes('padlock');S.talisman=!S.preview&&(run.active||[]).includes('talisman');
  S.off=new Set();{const bc=enc.boss&&BOSS[enc.boss]&&BOSS[enc.boss].code;if(bc&&bc.offAtStart&&!S.preview&&!S.lock)for(const a of bc.offAtStart(run,BOSS[enc.boss].v))if(a)S.off.add(a)}S.disabled=[...S.off][0]||null;   // The Null and The Reflection switch sockets off
  for(const a of run.augs){a.f={};if(a.sh)a.sh.f={}}
@@ -1226,6 +1272,10 @@ function step(S,dt){
  S.over.spd=Math.max(0,P.raw.spd*(1+S.ramp.spd)*S.chill-capS);S.over.spin=Math.max(0,P.raw.spin*S.ramp.spin*S.chill-capR);
  for(const w of pl.ws){w.spin=Math.min(capR,P.spin*S.ramp.spin*S.chill);w.len=P.reach+S.ramp.reach}
  for(const b of S.balls)if(b.twin&&b.alive){const R=b.ramp;b.spd=Math.min(capS,P.spd*(1+R.spd)*S.chill)*stallF(S,b);for(const w of b.ws){w.spin=Math.min(capR,P.spin*R.spin*S.chill);w.len=P.reach+R.reach}}   // Mitosis twin: your stats with its own ramp
+ /* Minis follow your live stats: with Pack Training they keep up with your Speed as it ramps, and they get their share of Armor you gain in the
+    fight (Fists' Ramp). b.ra: ramp Armor already given to that Mini. */
+ if(P.miniSpd||S.ramp.armor){const M=RULES.minis,ms=Math.max(M.speed,Math.min(capS,P.spd*(1+S.ramp.spd)*S.chill)),ra=(S.ramp.armor||0)*Math.max((M.armorPercent||0)/100,P.miniArmor||0);
+  for(const b of S.balls)if(b.alive&&b.mini&&!b.miniYou){if(P.miniSpd&&!(b.stall!=null))b.spd=ms;if(ra!==(b.ra||0)){b.armor+=ra-(b.ra||0);b.ra=ra}}}
  // move
  for(const b of S.balls){
   if(!b.alive)continue;
@@ -1321,7 +1371,7 @@ function step(S,dt){
    if(Math.hypot(t.x-p.x,t.y-p.y)<t.r+p.r){
     if(p.pierce){if(S.t<(p.hitT[t.id]||0))continue;p.hitT[t.id]=S.t+p.rehit;enemyHit(S,p.owner,t,p.pow);if(p.shock)addPlayerShock(S,t,p.shock);   // The Storm's lightning arrow passes through
      fx(S,{k:'ring',x:t.x,y:t.y,r:t.r+10,col:DATA.theme.effects.shock||'#8fe3ff'});if(p.stormRamp&&bossRampOn(S,p.owner)&&BRAMP.bow)p.owner.arr=(p.owner.arr||0)+bossRampX()/BRAMP.bow.hitsPerArrow;if(S.done)return;continue}
-    if(p.team===0&&P.minReach&&p.from&&Math.hypot(t.x-p.from.x,t.y-p.from.y)-p.from.r-t.r<P.minReach)continue;   // Distant Star: shots pass through close enemies
+    if(p.team===0&&P.minReach&&(p.arrow&&P.minArrow!=null?(p.d||0)<P.minArrow:p.from&&Math.hypot(t.x-p.from.x,t.y-p.from.y)-p.from.r-t.r<P.minReach))continue;   // Distant Star: shots pass through close enemies; Bow arrows until they have flown arrowRange
     p.dead=true;if(p.team===0){if(p.kb>0){const sp=Math.hypot(p.vx,p.vy)||1;knockBy(S,t,t.x-p.vx/sp*10,t.y-p.vy/sp*10,p.kb)}asHalf(S,p.half,()=>{S.arrow=p.arrow;S.arrowD=p.d;S.rampBow=p.bow;S.projMY=p.from&&p.from.miniYou;const dealt=playerHit(S,t,'proj',p.f,null,p.main);S.arrow=false;S.projMY=false;S.rampBow=null;if(!t.alive&&S.P.domino&&!S.done)dominoArrow(S,p,t,dealt)})}else{enemyHit(S,p.owner,t,p.pow);if(p.pw&&p.owner&&p.owner.boss)bossRamp(S,p.owner,p.pw)}break}}
   if(S.done)return;
  }
@@ -1379,7 +1429,7 @@ function itemCost(run,id){return run.shop&&run.shop.free?0:ITEM[id].cost}
 function bagSize(run){return CONS.bagSize+((run&&run.bagX)||0)}   // the Big Satchel adds slots
 function tuneCost(run,k){if(run.shop&&run.shop.free)return 0;return(TUNE[k].cost!=null?TUNE[k].cost:RULES.economy.tuneUpBaseCost)+(TUNE[k].costStep!=null?TUNE[k].costStep:RULES.economy.tuneUpCostStep)*(run.tune[k]||0)}   // cap tune-ups can set their own starting "cost"
 /* needs "blade" (augments and tune-ups in the data): only offered to weapons with a blade or bow, not Bare Fists, where Spin, Reach and Knockback do nothing. */
-const fits=(run,d)=>!(d&&((d.needs==='blade'&&WEAPONS[run.weapon].fist)||(d.needs==='ranged'&&!(WEAPONS[run.weapon].type==='bow'||run.augs.some(x=>x.id==='sidearm'||x.id==='multi')))));   // ranged: Bow, or Sidearm or Multishot owned
+const fits=(run,d)=>!(d&&((d.needs==='blade'&&WEAPONS[run.weapon].fist)||(d.needs==='melee'&&(WEAPONS[run.weapon].fist||WEAPONS[run.weapon].type==='bow'))||(d.needs==='ranged'&&!(WEAPONS[run.weapon].type==='bow'||run.augs.some(x=>x.id==='sidearm'||x.id==='multi')))));   // ranged: Bow, or Sidearm or Multishot owned
 function rollShop(run,keepReroll){
  const n=RULES.run.shopAugments+run.shelf,owned=new Set(run.augs.map(a=>a.id).concat((run.bag||[]).filter(x=>x.aug).map(x=>x.aug))),offers=[],ids=Object.keys(AUG).filter(k=>fits(run,DATA.augments[k])&&!isVoid(k)&&!(run.questsDone&&run.questsDone[k]));   // a finished quest is not offered again
  const w=DATA.rarities.map(r=>r.shopWeight+r.shopWeightPerTier*run.tier);if(has(run,'taste'))for(let i=2;i<w.length;i++)w[i]*=TROPHY.taste.v.mult;if(has(run,'tasteL'))for(let i=2;i<w.length;i++)w[i]*=TROPHY.tasteL.v.mult;   // Rare Taste: the third rarity (Rare) and every rarity above it
@@ -1431,7 +1481,7 @@ function advance(run){
  if(run.stage===2){
   const have=new Set(run.trophies),L=!!run.endless,opts=Object.keys(TROPHY).filter(k=>TROPHY[k].legendary===L&&(k==='socket'?run.slots<RULES.run.maxSlots:TROPHY[k].many||!have.has(k))),p=[];   // after an endless boss: legendary trophies only
   while(p.length<3&&opts.length){let tw=0;for(const q of opts)tw+=TROPHY[q].weight;let x=rnd(run)*tw,i=0;for(;i<opts.length-1;i++){x-=TROPHY[opts[i]].weight;if(x<0)break}p.push(opts.splice(i,1)[0])}   // weighted: Spare Socket shows up a little more often
-  run.pending=p.length?p:null;run.pendingL=L&&!!p.length;run.tier++;run.stage=0;run.grown=(run.grown||0)+1;if(!run.bosses[run.tier-1])run.bosses[run.tier-1]=pick(run,BOSS_POOL.concat(FINAL_BOSS));
+  run.pending=p.length?p:null;run.pendingL=L&&!!p.length;{const g=bossHpFor(run.tier);run.bossHp=bossHp(run)+g;run.lastBossHp=g}run.tier++;run.stage=0;run.grown=(run.grown||0)+1;if(!run.bosses[run.tier-1])run.bosses[run.tier-1]=pick(run,BOSS_POOL.concat(FINAL_BOSS));
  }else run.stage++;
  if(run.plan&&run.planTier===run.tier)run.enc=run.plan[run.stage];else planTier(run);
  if(run.shop&&run.shop.locked){run.shop.locked=false;run.shop.kept=true;run.shop.reroll=rerollBase(run)}else rollShop(run);   // a locked shop comes back once
@@ -1448,5 +1498,5 @@ function pickTrophy(run,id){
  return true;
 }
 
-const CORE={startEndless,bagAug,unbagAug,canBag,bagOwned,useTicket,bagSize,itemCost,nHas,toggleLock,rerollBase,statView,shopState,openMarket,pickVoid,voidPool,isVoid,VOID_RAR,rampWith,statusesApplied,LTN,capOf,baseCap,CAP_KEYS,shownMult,shopMult,ITEM,CONS,buyItem,toggleItem,sellItem,ENEMY_CODE,ELITE,isOff,setOff,DATA,RULES,AW,AH,TAU,WEAPONS,ENEMY,BOSS,AUG,TUNE,TROPHY,RAR,COST,CORE_PROBLEMS,tpl,rnd,newRun,newFight,step,calcPlayer,genEnc,planTier,encAt,endlessScale,short,addSourceKind,addChill,freeze,srcState,sourceLists,fire,inc,more,hasTag,count,rollShop,buyOffer,buyTune,reroll,sellAug,moveAug,moveAugTo,payout,advance,pickTrophy,augCost,sellValue,tuneCost,bossFor,seg,enemies,minis};
+const CORE={WCUR,curWeapon,nameFor,descFor,augV,canCut,useCutter,bossHp,bossHpFor,velExtra,ironExtra,startEndless,bagAug,unbagAug,canBag,bagOwned,useTicket,bagSize,itemCost,nHas,toggleLock,rerollBase,statView,shopState,openMarket,pickVoid,voidPool,isVoid,VOID_RAR,rampWith,statusesApplied,LTN,capOf,baseCap,CAP_KEYS,shownMult,shopMult,ITEM,CONS,buyItem,toggleItem,sellItem,ENEMY_CODE,ELITE,isOff,setOff,DATA,RULES,AW,AH,TAU,WEAPONS,ENEMY,BOSS,AUG,TUNE,TROPHY,RAR,COST,CORE_PROBLEMS,tpl,rnd,newRun,newFight,step,calcPlayer,genEnc,planTier,encAt,endlessScale,short,addSourceKind,addChill,freeze,srcState,sourceLists,fire,inc,more,hasTag,count,rollShop,buyOffer,buyTune,reroll,sellAug,moveAug,moveAugTo,payout,advance,pickTrophy,augCost,sellValue,tuneCost,bossFor,seg,enemies,minis};
 if(typeof module!=='undefined')module.exports=CORE;

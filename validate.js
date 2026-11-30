@@ -67,8 +67,12 @@ function validateGameData(D){
  for(const k of keys(D.augments)){const p='augments.'+k,o=D.augments[k];if(!isObj(o)){out.push(p+' must be an object');continue}
   str(o,'name',p);str(o,'text',p);
   if('weaponText' in o){if(!isObj(o.weaponText))out.push(p+'.weaponText must be an object like { "fists": "..." }');else for(const w of keys(o.weaponText)){if(!(D.weapons&&isObj(D.weapons[w])))out.push(p+'.weaponText.'+w+' names a weapon that is not in "weapons"');if(!isStr(o.weaponText[w]))out.push(p+'.weaponText.'+w+' must be text in quotes');else holes(o.weaponText[w],o.values,p+'.weaponText.'+w)}}
+  if('weaponName' in o){if(!isObj(o.weaponName))out.push(p+'.weaponName must be an object like { "fists": "..." }');else for(const w of keys(o.weaponName)){if(!(D.weapons&&isObj(D.weapons[w])))out.push(p+'.weaponName.'+w+' names a weapon that is not in "weapons"');if(!isStr(o.weaponName[w])||!o.weaponName[w])out.push(p+'.weaponName.'+w+' must be text in quotes')}}
+  if('cap' in o){const c=o.cap;if(!isObj(c)||!Array.isArray(c.keys)||!c.keys.length||!isStr(c.text))out.push(p+'.cap must be like { "keys": ["max"], "text": " Max +{max}." }');
+   else{for(const k of c.keys)if(!(isObj(o.values)&&isNum(o.values[k])))out.push(p+'.cap.keys names "'+k+'" but values has no number by that name');
+    const T=[o.text].concat(isObj(o.weaponText)?keys(o.weaponText).map(w=>o.weaponText[w]):[]);for(const t of T)if(isStr(t)&&!t.includes(c.text))out.push(p+'.cap.text '+show(c.text)+' must appear word for word in the card text ('+show(t)+'), so players see the cap')}}
   if(!rarNames.includes(o.rarity))out.push(p+'.rarity is '+show(o.rarity)+' but must be one of: '+rarNames.join(', '));
-  if(!Array.isArray(o.tags))out.push(p+'.tags must be a list in [ ]');if('needs' in o&&o.needs!=='blade')out.push(p+'.needs can only be "blade"');
+  if(!Array.isArray(o.tags))out.push(p+'.tags must be a list in [ ]');if('needs' in o&&o.needs!=='blade'&&o.needs!=='melee')out.push(p+'.needs can only be "blade" or "melee"');
   if(!isObj(o.values))out.push(p+'.values must be an object in { } (use {} if it has no numbers)');else{for(const f of keys(o.values))num(o.values,f,p+'.values');holes(o.text,o.values,p+'.text')}}
 
  const tuneLook=(o,p)=>{if('color' in o&&!/^#[0-9a-fA-F]{6}$/.test(o.color))out.push(p+'.color must be a colour like "#8fd3ff"');for(const f of['stat','tip'])if(f in o&&typeof o[f]!=='string')out.push(p+'.'+f+' must be text in quotes');if('cost' in o)num(o,'cost',p);if('costStep' in o)num(o,'costStep',p)};
@@ -138,7 +142,7 @@ function validateGameData(D){
  // assets
  const A=D.assets,slot=(v,p)=>{if(v===null||v===undefined)return;if(isStr(v)){if(/^(https?:)?\/\//.test(v))out.push(p+' points at another website ('+v+'). Assets must be files inside this artifact, like "assets/name.png"');return}
   out.push(p+' must be null or a file path in quotes (found '+show(v)+')')};
- const walk=(o,p)=>{for(const k of keys(o)){if(isObj(o[k]))walk(o[k],p+'.'+k);else slot(o[k],p+'.'+k)}};
+ const walk=(o,p)=>{for(const k of keys(o)){if(isObj(o[k]))walk(o[k],p+'.'+k);else if(Array.isArray(o[k])){if(!/^assets\.sounds\./.test(p+'.'+k))out.push(p+'.'+k+' must be null or a file path in quotes (a list of files is only allowed for sounds)');else o[k].forEach((x,i)=>{if(x===null)out.push(p+'.'+k+'['+i+'] must be a file path in quotes');else slot(x,p+'.'+k+'['+i+']')})}else slot(o[k],p+'.'+k)}};   // a sound may be a list of files: one plays at random
  for(const g of['images','sounds','music'])if(!isObj(A[g]))out.push('assets.'+g+' is missing');else walk(A[g],'assets.'+g);
  if(!isObj(A.options))out.push('assets.options is missing');
  if(A.fonts!==undefined){if(!isObj(A.fonts))out.push('assets.fonts must be an object in { }');else walk(A.fonts,'assets.fonts')}
