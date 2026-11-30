@@ -448,7 +448,9 @@ const AUG_CODE={
  spindoc:{onTick(a,S,dt,v){const w=S.player&&S.player.ws[0],b=w&&w.spin>0?Math.min(v.max,w.spin*v.percent)/100:0,d=b-(a.f.b||0);if(Math.abs(d)>1e-9){S.ramp.crit+=d;a.f.b=b}},
   live:(a,S,v)=>a.f.b?'+'+Math.round(a.f.b*100)+'%':''},
  eye:{stats(a,S,P,v){P.critMult+=v.bonus}},
- jackpot:{onHit(a,S,c,v){if(c.crit&&(a.f.g||0)<v.max){a.f.g=(a.f.g||0)+v.gold;S.gold+=v.gold;return true}}},
+ jackpot:{onHit(a,S,c,v){if(!c.crit)return;const my=S.myBall;   // a Mini-You (Mini Me) earns its own Jackpot gold, with its own cap
+  if(my){const m=my.jg||(my.jg=new Map()),g=m.get(a)||0;if(g<v.max){m.set(a,g+v.gold);S.gold+=v.gold;S.myGold=(S.myGold||0)+v.gold;return true}return}
+  if((a.f.g||0)<v.max){a.f.g=(a.f.g||0)+v.gold;S.gold+=v.gold;return true}}},
  exec:{onHit(a,S,c,v){const t=c.target;if(c.crit&&t.hp/t.maxhp<v.hpPercent/100){if(t.boss)c.mult*=v.bossMult;else c.kill=true;return true}}},
  dice:{preHit(a,S,c,v){if(c.n%v.every===0){c.crit=true;return true}}},
  // poison
@@ -581,7 +583,8 @@ const AUG_CODE={
  rico:{stats(a,S,P,v){P.projBounce+=v.bounces}},
  multi:{stats(a,S,P,v){P.projExtra+=v.count}},
  // gold and scaling
- piggy:{onWin(a,S,lines,v){lines.push([DATA.augments.piggy.name,v.gold])}},
+ piggy:{onWin(a,S,lines,v){lines.push([DATA.augments.piggy.name,v.gold]);   // and the same again for each Mini-You still standing (Mini Me)
+  let n=0;for(const b of S.balls)if(b.alive&&b.miniYou&&b.owner===S.player)n++;if(n)lines.push([tpl(DATA.text.payMiniYou||'{name} (Mini-You ×{n})',{name:DATA.augments.piggy.name,n}),v.gold*n])}},
  plating:{stats(a,S,P,v){P.pow+=Math.floor(S.run.gold/v.goldPer)}},
  hunter:{stats(a,S,P){P.pow+=a.n||0},onKill(a,S,e,v){a.n=(a.n||0)+v.power;S.P.pow+=v.power;return true},info:a=>tpl(DATA.text.currently,{value:'+'+f1(a.n||0)+' '+DATA.text.statNames.power})},
  bloom:{onWin(a,S,lines,v){a.n=(a.n||0)+v.mult},onHit(a,S,c){if(a.n){c.mult+=a.n;return true}},info:a=>tpl(DATA.text.currently,{value:'+'+f1(a.n||0)+' '+DATA.text.statNames.mult})},
@@ -1330,8 +1333,8 @@ function step(S,dt){
    if(live&&a.team!==b.team){
     const p=a.team===0?a:b,e=a.team===0?b:a;
     if(e.boss&&p.player&&S.bossDef&&S.bossDef.code.onContact)S.bossDef.code.onContact(S,e,p,S.bossDef.v);   // The Glacier's touch
-    if(p.bcd<=0){p.bcd=CB.bodyHitCooldown;if(p.player||p.twin){S.hitOwner=p.twin?'twin':null;if(P.W.fist&&!P.noWeapon)playerHit(S,e,'body',1,null,true);S.hitOwner=null;fire(S,'onTouch',e)}else if(p.hut){}else{S.hitOwner=p.miniYou?'miniyou':null;const mp=S.t<S.miniHunt?Math.max(RULES.minis.powerPercent/100,S.miniHuntShare):RULES.minis.powerPercent/100;
-     playerHit(S,e,'mini',p.miniYou?(P.W.fist?p.share:mp):mp*P.miniDmgX);S.hitOwner=null;
+    if(p.bcd<=0){p.bcd=CB.bodyHitCooldown;if(p.player||p.twin){S.hitOwner=p.twin?'twin':null;if(P.W.fist&&!P.noWeapon)playerHit(S,e,'body',1,null,true);S.hitOwner=null;fire(S,'onTouch',e)}else if(p.hut){}else{S.hitOwner=p.miniYou?'miniyou':null;S.myBall=p.miniYou?p:null;const mp=S.t<S.miniHunt?Math.max(RULES.minis.powerPercent/100,S.miniHuntShare):RULES.minis.powerPercent/100;
+     playerHit(S,e,'mini',p.miniYou?(P.W.fist?p.share:mp):mp*P.miniDmgX);S.hitOwner=null;S.myBall=null;
      if(e.alive&&P.miniKb>0)knockBy(S,e,p.x,p.y,pushStat(S)*P.miniKb);if(e.alive&&S.t<S.miniTouch)fire(S,'onTouch',e)}}   // Pack Training knock, Pack Hunt and Pack Contact windows
     if(e.alive&&p.alive&&e.body>0&&(e.bcd<=0||e.ram)&&!(e.frozen>0)){e.bcd=CB.enemyBodyHitCooldown;const rv=e.ram&&RAMV();enemyHit(S,e,p,e.body*(rv?(e.kind==='grunt'?rv.gruntRamDamageMult:rv.ramDamageMult):1));
      if(rv&&p.alive){knock(S,p,e.x,e.y,rv.ramKnock);p.knockT=S.t;endRam(e);fx(S,{k:'ring',x:p.x,y:p.y,r:p.r+18,col:e.col});snd(S,'impact')}
@@ -1351,7 +1354,7 @@ function step(S,dt){
     if(b.team===0&&t.boss&&S.bossDef&&S.bossDef.code.blocks&&S.bossDef.code.blocks(S,t,b,S.bossDef.v)){w.cd=w.cdMax;fx(S,{k:'spark',x:t.x,y:t.y});snd(S,'parry');count(S,'blocked');break}   // The Bulwark's shield
     if(sw)w.sw[t.id]=S.t+w.cdMax;else w.cd=w.cdMax;if(b.team===0)knockBy(S,t,b.x,b.y,me?S.P.kb:w.kb);else if(!w.ghost){knock(S,t,b.x,b.y,w.kb);t.knockT=S.t}if(w.stun)t.stun=t.boss?w.stun*.4:w.stun;
     if(b.team===0)S.bladeAt=Math.hypot(t.x-b.x,t.y-b.y)-b.r-t.r;   // how far from the player's ball the blade met the enemy, in Reach units (Sweet Spot)
-    if(b.team===0){S.hitOwner=b.miniYou?'miniyou':b.twin?'twin':null;playerHit(S,t,'weapon',me?1:w.share||1,null,me);S.hitOwner=null}else{enemyHit(S,b,t,w.pow*(w.mult||1)*(1+(w.rmult||0)));if(b.boss)bossRamp(S,b,w)}
+    if(b.team===0){S.hitOwner=b.miniYou?'miniyou':b.twin?'twin':null;S.myBall=b.miniYou?b:null;playerHit(S,t,'weapon',me?1:w.share||1,null,me);S.hitOwner=null;S.myBall=null}else{enemyHit(S,b,t,w.pow*(w.mult||1)*(1+(w.rmult||0)));if(b.boss)bossRamp(S,b,w)}
     if(S.done){exitHalf(S,tk);return}if(!sw)break}}exitHalf(S,tk)}
  for(let i=0;i<segs.length;i++){const a=segs[i];if(a.w.pcd>0||!a.b.alive||a.w.ghost)continue;   // ghost weapons (the Clockwork's hands) pass through other weapons
   for(let j=i+1;j<segs.length;j++){const b=segs[j];if(b.b.team===a.b.team||b.w.pcd>0||!b.b.alive||b.w.ghost)continue;
@@ -1374,7 +1377,7 @@ function step(S,dt){
     if(p.pierce){if(S.t<(p.hitT[t.id]||0))continue;p.hitT[t.id]=S.t+p.rehit;enemyHit(S,p.owner,t,p.pow);if(p.shock)addPlayerShock(S,t,p.shock);   // The Storm's lightning arrow passes through
      fx(S,{k:'ring',x:t.x,y:t.y,r:t.r+10,col:DATA.theme.effects.shock||'#8fe3ff'});if(p.stormRamp&&bossRampOn(S,p.owner)&&BRAMP.bow)p.owner.arr=(p.owner.arr||0)+bossRampX()/BRAMP.bow.hitsPerArrow;if(S.done)return;continue}
     if(p.team===0&&P.minReach&&(p.arrow&&P.minArrow!=null?(p.d||0)<P.minArrow:p.from&&Math.hypot(t.x-p.from.x,t.y-p.from.y)-p.from.r-t.r<P.minReach))continue;   // Distant Star: shots pass through close enemies; Bow arrows until they have flown arrowRange
-    p.dead=true;if(p.team===0){if(p.kb>0){const sp=Math.hypot(p.vx,p.vy)||1;knockBy(S,t,t.x-p.vx/sp*10,t.y-p.vy/sp*10,p.kb)}asHalf(S,p.half,()=>{S.arrow=p.arrow;S.arrowD=p.d;S.rampBow=p.bow;S.projMY=p.from&&p.from.miniYou;const dealt=playerHit(S,t,'proj',p.f,null,p.main);S.arrow=false;S.projMY=false;S.rampBow=null;if(!t.alive&&S.P.domino&&!S.done)dominoArrow(S,p,t,dealt)})}else{enemyHit(S,p.owner,t,p.pow);if(p.pw&&p.owner&&p.owner.boss)bossRamp(S,p.owner,p.pw)}break}}
+    p.dead=true;if(p.team===0){if(p.kb>0){const sp=Math.hypot(p.vx,p.vy)||1;knockBy(S,t,t.x-p.vx/sp*10,t.y-p.vy/sp*10,p.kb)}asHalf(S,p.half,()=>{S.arrow=p.arrow;S.arrowD=p.d;S.rampBow=p.bow;S.projMY=p.from&&p.from.miniYou;S.myBall=S.projMY?p.from:null;const dealt=playerHit(S,t,'proj',p.f,null,p.main);S.arrow=false;S.projMY=false;S.myBall=null;S.rampBow=null;if(!t.alive&&S.P.domino&&!S.done)dominoArrow(S,p,t,dealt)})}else{enemyHit(S,p.owner,t,p.pow);if(p.pw&&p.owner&&p.owner.boss)bossRamp(S,p.owner,p.pw)}break}}
   if(S.done)return;
  }
  if(S.projs.length&&S.projs.some(p=>p.dead))S.projs=S.projs.filter(p=>!p.dead);
@@ -1466,7 +1469,7 @@ function moveAug(run,i,d){const j=i+d;if(j<0||j>=run.augs.length)return false;co
 function payout(run,S){
  const st=run.stage,E=RULES.economy,TX=DATA.text,lines=[[st===2?TX.payBossBeaten:TX.payFightWon,[E.payoutFight1,E.payoutFight2,E.payoutBoss][st]]];
  const f=S.player.hp/S.player.maxhp*100;if(f>=E.hpBonusHighAtPercent)lines.push([tpl(TX.payHpHigh,{percent:E.hpBonusHighAtPercent}),E.hpBonusHighGold]);else if(f>=E.hpBonusLowAtPercent)lines.push([tpl(TX.payHpLow,{percent:E.hpBonusLowAtPercent}),E.hpBonusLowGold]);
- if(S.gold)lines.push([TX.payJackpot,S.gold]);
+ if(S.gold-(S.myGold||0))lines.push([TX.payJackpot,S.gold-(S.myGold||0)]);if(S.myGold)lines.push([tpl(TX.payMiniYou||'{name} (Mini-You ×{n})',{name:TX.payJackpot,n:new Set([...S.balls].filter(b=>b.jg&&b.jg.size)).size}),S.myGold]);   // Mini-Yous' own Jackpot gold on its own line
  if(run.enc&&run.enc.elite)lines.push([TX.payElite||'Elite defeated',ELITE.gold]);
  fire(S,'onWin',lines);
  const int=Math.min(run.intCap,Math.floor(run.gold/E.interestPerGold));if(int)lines.push([tpl(TX.payInterest,{gold:run.gold}),int]);if(S.ach)S.ach.interest=int;

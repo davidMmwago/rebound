@@ -8,7 +8,7 @@
     "You can delete a whole augment, enemy or boss to remove it from the game. Adding a new enemy or boss works from this file alone. Adding a new augment or trophy also needs code.",
     "Keys that start with an underscore are notes for humans and are ignored by the game."
   ],
-  "version": 52, "build": "20261130134827",
+  "version": 52, "build": "20261130183538",
 
   "rules": {
     "_note": "Distances are in arena units (the arena is 'arena.size' units wide). Speeds are units per second. Spin is radians per second (6.28 is one full turn a second).",
@@ -911,7 +911,7 @@
     "statNames": { "hp": "Max HP", "power": "Power", "mult": "Mult", "hit": "Next hit", "crit": "Crit", "speed": "Speed", "spin": "Spin", "reach": "Reach", "armor": "Armor", "regen": "Regen", "knock": "Knockback", "impact": "Impact" },
     "readoutPower": "Power", "readoutMult": "Mult", "readoutLast": "Last hit",
     "payoutTitle": "Payout", "payoutTotal": "Total",
-    "payFightWon": "Fight won", "payBossBeaten": "Boss defeated", "payHpHigh": "HP above {percent}%", "payHpLow": "HP above {percent}%", "payJackpot": "Jackpot", "payInterest": "Interest",
+    "payFightWon": "Fight won", "payMiniYou": "{name} (Mini-You ×{n})", "payBossBeaten": "Boss defeated", "payHpHigh": "HP above {percent}%", "payHpLow": "HP above {percent}%", "payJackpot": "Jackpot", "payInterest": "Interest",
     "toShop": "Continue", "pickTrophyButton": "Choose trophy",
     "trophyEyebrow": "Boss reward · +{hp} Max HP", "_cutterNote": "Bolt Cutter and uncapped augments (30 Nov 2026).", "uncappedTag": "Uncapped", "cutterPick": "Bolt Cutter: click a glowing augment to remove its cap. Right-click to cancel.", "cutterCount": "{n} of your augments can be cut.", "cutterNone": "None of your augments has a cap to cut.", "trophyTitle": "Choose a trophy",
     "overEyebrow": "Game over", "overTitle": "Defeated on Tier {tier}", "overTitleBoss": "Defeated by {boss}",
