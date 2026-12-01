@@ -70,6 +70,7 @@ function validateGameData(D){
   if('weaponName' in o){if(!isObj(o.weaponName))out.push(p+'.weaponName must be an object like { "fists": "..." }');else for(const w of keys(o.weaponName)){if(!(D.weapons&&isObj(D.weapons[w])))out.push(p+'.weaponName.'+w+' names a weapon that is not in "weapons"');if(!isStr(o.weaponName[w])||!o.weaponName[w])out.push(p+'.weaponName.'+w+' must be text in quotes')}}
   if('cap' in o){const c=o.cap;if(!isObj(c)||!Array.isArray(c.keys)||!c.keys.length||!isStr(c.text))out.push(p+'.cap must be like { "keys": ["max"], "text": " Max +{max}." }');
    else{for(const k of c.keys)if(!(isObj(o.values)&&isNum(o.values[k])))out.push(p+'.cap.keys names "'+k+'" but values has no number by that name');
+    if('limit' in c){if(!isObj(c.limit))out.push(p+'.cap.limit must be an object like { "max": 6 }');else for(const k of keys(c.limit))if(!c.keys.includes(k)||!isNum(c.limit[k]))out.push(p+'.cap.limit.'+k+' must be a number for one of cap.keys')}   // optional: what a cut cap rises to
     const T=[o.text].concat(isObj(o.weaponText)?keys(o.weaponText).map(w=>o.weaponText[w]):[]);for(const t of T)if(isStr(t)&&!t.includes(c.text))out.push(p+'.cap.text '+show(c.text)+' must appear word for word in the card text ('+show(t)+'), so players see the cap')}}
   if(!rarNames.includes(o.rarity))out.push(p+'.rarity is '+show(o.rarity)+' but must be one of: '+rarNames.join(', '));
   if(!Array.isArray(o.tags))out.push(p+'.tags must be a list in [ ]');if('needs' in o&&o.needs!=='blade'&&o.needs!=='melee')out.push(p+'.needs can only be "blade" or "melee"');

@@ -8,7 +8,7 @@
     "You can delete a whole augment, enemy or boss to remove it from the game. Adding a new enemy or boss works from this file alone. Adding a new augment or trophy also needs code.",
     "Keys that start with an underscore are notes for humans and are ignored by the game."
   ],
-  "version": 52, "build": "20261130183538",
+  "version": 52, "build": "20261201095821",
 
   "rules": {
     "_note": "Distances are in arena units (the arena is 'arena.size' units wide). Speeds are units per second. Spin is radians per second (6.28 is one full turn a second).",
@@ -571,7 +571,7 @@
       "values": { "mult": 2 } },
     "minime": { "name": "Mini Me", "rarity": "Legendary", "tags": ["swarm", "wild"],
       "_note": "A Mini that stays alive for 'seconds' in a fight becomes a Mini-You there and then (up to max at once). hpPercent: a Mini-You's HP as a share of your Max HP. reachPercent: its blade length as a share of yours. miniDamagePercent: how hard ordinary Minis ram while you hold this (100 = unchanged; lower it to nerf them before they transform).",
-      "text": "Minis: -{hpCut}% Max HP. A Mini alive for {seconds}s becomes a Mini-You: your weapon and augments, {damagePercent}% damage. Max {max}.",
+      "text": "Minis: -{hpCut}% Max HP. A Mini alive for {seconds}s becomes a Mini-You: your weapon and augments, {damagePercent}% damage. Max {max}.", "cap": { "keys": ["max"], "text": " Max {max}.", "limit": { "max": 6 }, "_note": "Bolt Cutter raises the cap to limit.max instead of removing it: every Mini-You carries your weapon and augments (frame rate, and Mini-You gold)." },
       "values": { "hpCut": 50, "seconds": 6, "damagePercent": 40, "max": 3, "hpPercent": 35, "reachPercent": 70, "radius": 14, "miniDamagePercent": 100 } },
     "domino": { "name": "Domino Effect", "rarity": "Legendary", "tags": ["shot", "scale"],
       "_note": "A projectile that kills an enemy flies on to the nearest one with percent% more damage, up to max links. showAt: chain length from which 'Chain ×n' shows. heavyAt and massiveAt: chain lengths that play the two impact frame levels. The card keeps the run's longest chain.",
@@ -1154,8 +1154,8 @@
     "sounds": {
       "wall": null, "clack": null, "hit": null, "crit": null, "parry": null, "pop": null, "hurt": null, "zap": null, "boom": null, "shot": null,
       "win": null, "lose": null, "bossdie": null, "coin": null, "deny": null, "impact": null, "type": null,
-      "_shopNote": "Shop sounds. A list of files plays one of them at random each time. All four files are levelled to -24 LUFS (half the volume of the originals on average).",
-      "buy": "assets/sounds/purchase.mp3", "sell": "assets/sounds/sell.mp3", "reroll": ["assets/sounds/reroll-1.mp3", "assets/sounds/reroll-2.mp3"]
+      "_shopNote": "Shop sounds. A list of files plays one of them at random each time. Buying is silent (David, 1 Dec). The files are levelled to -24 LUFS (half the volume of the originals on average).",
+      "buy": null, "sell": "assets/sounds/sell.mp3", "reroll": ["assets/sounds/reroll-1.mp3", "assets/sounds/reroll-2.mp3"]
     },
     "music": { "title": null, "shop": null, "fight": null, "boss": null }
   }

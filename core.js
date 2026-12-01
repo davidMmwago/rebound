@@ -800,7 +800,7 @@ for(const id of dkeys(DATA.augments)){const d=DATA.augments[id];
  if(!AUG_CODE[id])CORE_PROBLEMS.push('augments.'+id+' is in game-data.json but has no code in core.js (AUG_CODE). A new augment needs code as well as data.');
  AUG[id]=Object.assign({id,name:d.name,rar:Math.max(0,RAR.indexOf(d.rarity)),tags:d.tags||[],desc:tpl(d.text,d.values),v:d.values||{}},AUG_CODE[id]||{});
  wVariants(AUG[id],d,d.values||{});   /* name and card text while playing that weapon */
- if(d.cap&&Array.isArray(d.cap.keys)){AUG[id].capKeys=d.cap.keys.slice();AUG[id].capText=tpl(d.cap.text,d.values);const u=Object.assign({},AUG[id].v);for(const k of d.cap.keys)u[k]=UNCAP_BIG;AUG[id].vU=u}   // Bolt Cutter: values with the caps lifted
+ if(d.cap&&Array.isArray(d.cap.keys)){AUG[id].capKeys=d.cap.keys.slice();AUG[id].capText=tpl(d.cap.text,d.values);const u=Object.assign({},AUG[id].v),lim=d.cap.limit||null;for(const k of d.cap.keys)u[k]=lim&&lim[k]!=null?lim[k]:UNCAP_BIG;AUG[id].vU=u;if(lim)AUG[id].capTextU=tpl(d.cap.text,Object.assign({},d.values,lim))}   // cap.limit: a cut cap rises to this instead of vanishing (Mini Me: frame rate)   // Bolt Cutter: values with the caps lifted
 if(SHOW_MULT[id])AUG[id].showMult=SHOW_MULT[id];if(SHOW_POW[id])AUG[id].showPow=SHOW_POW[id];if(SHOW_CRIT[id])AUG[id].showCrit=SHOW_CRIT[id]}
 
 const TUNE={},TUNE_IDS=['hp','pow','spd','spin','reach','armor','crit','regen','knock','impact','mini'];

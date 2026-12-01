@@ -363,7 +363,7 @@ function applyTerms(){const o={};for(const k in SN0)o[k]=terms(SN0[k]);TX.statNa
 WCUR.f=()=>G.run?G.run.weapon:null;   // names and card text follow the weapon you play (weaponName / weaponText in the data)
 const augDesc=d=>{const w=G.run&&G.run.weapon;return d.descW&&w&&d.descW[w]||d.desc};   // weaponText: the card text for your weapon
 /* Bolt Cutter: an uncapped augment's card drops the sentence that gave its cap (the Uncapped tag says the rest). */
-const uncDesc=d=>{const s=augDesc(d);return d.capText&&s.includes(d.capText)?s.replace(d.capText,'').trim():s};
+const uncDesc=d=>{const s=augDesc(d);return d.capText&&s.includes(d.capText)?s.replace(d.capText,d.capTextU||'').trim():s};   // a cap with a hard limit shows the limit instead
 const kwWords=Object.keys(KW).filter(k=>k!=='money'&&k[0]!=='_').map(k=>k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));
 const kwRe=kwWords.length?new RegExp('((?:[+×-]\\s?)?\\d[\\d.]*%?\\s)?\\b('+kwWords.join('|')+')(s?)\\b|[+−-]?\\$\\d+(?:\\.\\d+)?','g'):null;
 function kwRich(s){
