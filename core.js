@@ -176,6 +176,7 @@ const RAMP_OF={katana:'sword'},BRAMP={};
 for(const k of dkeys(DATA.weapons)){const w=DATA.weapons[k],key=w.fists?'fists':w.type;if(!BRAMP[key])BRAMP[key]=Object.assign({base:w.power},w.ramp||{})}
 const bossRampX=()=>{const p=RULES.scaling.bossRampPercent;return(p==null?100:p)/100};
 function bossRampOn(S,b){return!!(b&&b.boss&&S.bossDef&&S.bossDef.ramp!=='none'&&bossRampX()>0)}
+// Bosses keep a Ramp cap (Spin ×4, Reach 220, Speed +180%): they have no stat caps, unlike you.
 function bossRamp(S,b,w){if(!bossRampOn(S,b))return;const D=BRAMP[RAMP_OF[w.type]||w.type];if(!D)return;const x=bossRampX();
  if(w.pow0==null){w.pow0=w.pow;w.spin0b=w.spin}
  if(D.power)w.pow+=w.pow0*D.power/Math.max(1,D.base)*x;
@@ -302,7 +303,7 @@ const BOSS_CODE={
   next(S,b,v){BOSS_CODE.samurai.endSlash(b);b.seq--;if(b.seq>0)b.gap=v.between;else if(S.bossNote===(DATA.text.samuraiDraw||'Drawing'))S.bossNote=''},
   cut(S,b,o,v){const amt=o.maxhp*v.hpPercent/100;if(o.inv>0)return;
    if(IMP&&S.juice&&o.player){S.fx.push({k:'impact',pct:1e4,x:o.x,y:o.y,dmg:amt});S.hold=true}   // the biggest impact frame on your ball
-   enemyHit(S,b,o,amt,true);count(S,'slashHits');fx(S,{k:'ring',x:o.x,y:o.y,r:o.r+22,col:b.col});fx(S,{k:'burst',x:o.x,y:o.y,col:b.col,n:16});snd(S,'impact');
+   enemyHit(S,b,o,amt,true);count(S,'slashHits');if(o.player)count(S,'slashHitsYou');fx(S,{k:'ring',x:o.x,y:o.y,r:o.r+22,col:b.col});fx(S,{k:'burst',x:o.x,y:o.y,col:b.col,n:16});snd(S,'impact');
    if(o.alive){if(v.stallSeconds!=null){o.stall=S.t;o.stallS=v.stallSeconds;o.stallC=v.climbSeconds;o.knockT=null}else{knock(S,o,b.x,b.y,v.knock);o.knockT=S.t}}},   // stopped dead, then speeds back up (faster than a pocket)
   tick(S,b,dt,v){const C=BOSS_CODE.samurai,stag=S.t<(b.stagUntil||0);
    if(!stag&&S.bossNote===(DATA.text.samuraiStagger||'Staggered'))S.bossNote='';
@@ -317,7 +318,8 @@ const BOSS_CODE={
   onWall(S,b,v){if(b.slash&&++b.slash.n>=v.dashBounces)BOSS_CODE.samurai.next(S,b,v)},
   taken(S,b,amt,kind,type,v){if(S.t<(b.stagUntil||0))amt*=1+v.staggerTakenPercent/100;
    b.dlog.push([S.t,amt]);while(b.dlog.length&&b.dlog[0][0]<S.t-v.staggerWindow)b.dlog.shift();
-   if(S.t>=(b.stagCd||0)){let s=0;for(const q of b.dlog)s+=q[1];
+   if(v.staggerPercent>0&&S.t>=(b.stagCd||0)){let s=0;   // staggerPercent 0 (since 12-01): The Samurai can't be staggered
+    for(const q of b.dlog)s+=q[1];
     if(s>=b.maxhp*v.staggerPercent/100){b.stagUntil=S.t+v.staggerSeconds;b.stagCd=S.t+v.staggerCooldown;b.stun=Math.max(b.stun||0,v.staggerSeconds);b.dlog.length=0;BOSS_CODE.samurai.endSlash(b);b.seq=0;b.ait=0;
      S.bossNote=DATA.text.samuraiStagger||'Staggered';fx(S,{k:'ring',x:b.x,y:b.y,r:b.r+30,col:DATA.theme.page.gold});fx(S,{k:'burst',x:b.x,y:b.y,col:DATA.theme.page.gold,n:20});snd(S,'impact');count(S,'staggers');
      if(IMP&&S.juice){S.fx.push({k:'impact',pct:IMP_MIN,x:b.x,y:b.y,dmg:amt});S.hold=true}}}
@@ -537,10 +539,11 @@ const AUG_CODE={
   onWin(a,S,lines,v){if((a.n||0)<v.need)a.n=Math.min(v.need,(a.n||0)+(S.count.minis||0));if(a.n>=v.need)(S.run.questsDone||(S.run.questsDone={})).packquest=1},
   info:(a,v)=>(a.n||0)>=v.need?DATA.text.questDone||'Quest complete':tpl(DATA.text.questProgress||'Quest: {n}/{need}',{n:a.n||0,need:v.need}),
   live:(a,S,v)=>{const n=Math.min(v.need,(a.n||0)+(S.count.minis||0));return n>=v.need?'':n+'/'+v.need}},
- afterimage:{onTick(a,S,dt,v){a.f.t=(a.f.t||0)+dt;if(a.f.t<v.interval)return;a.f.t=0;let made=0,live=0;for(const b of S.balls)if(b.alive&&b.clone)live++;
-   for(const m of S.balls.slice()){if(live>=v.maxClones)break;if(!m.alive||!m.mini||m.clone||m.miniYou||m.owner!==S.player)continue;
+ afterimage:{onTick(a,S,dt,v){a.f.t=(a.f.t||0)+dt;if(a.f.t<v.interval)return;a.f.t=0;let made=0,live=0,all=0;const lim=RULES.minis.safetyLimit||60;for(const b of S.balls)if(b.alive&&b.mini){all++;if(b.clone)live++}
+   for(const m of S.balls.slice()){if(live>=v.maxClones||all>=lim)break;   // clones count toward the 60-Mini safety limit (matters once Bolt Cutter removes maxClones)
+   if(!m.alive||!m.mini||m.clone||m.miniYou||m.owner!==S.player)continue;
     const c=mkBall({team:0,mini:true,clone:true,kind:'mini',x:clamp(m.x+(rnd(S.rsrc)-.5)*30,12,AW-12),y:clamp(m.y+(rnd(S.rsrc)-.5)*30,12,AH-12),r:m.r,hp:m.maxhp,spd:m.spd,armor:m.armor,col:m.col});
-    c.life=v.seconds;c.owner=m.owner;launch(S,c);S.balls.push(c);count(S,'clones');live++;made++}return made>0},
+    c.life=v.seconds;c.owner=m.owner;launch(S,c);S.balls.push(c);count(S,'clones');live++;all++;made++}return made>0},
   live:(a,S,v)=>f1(Math.ceil((v.interval-(a.f.t||0))*10)/10)+'s'},
  nursery:{onStart(a,S,x,v){if(!a.n)return;for(let i=0;i<a.n;i++)spawnMini(S);return true},
   onWin(a,S,lines,v){let k=0;for(const b of S.balls)if(b.alive&&b.mini&&!b.clone&&!b.miniYou&&b.hp>=b.maxhp*v.percent/100)k++;a.n=Math.min(v.max,(a.n||0)+k)},
@@ -800,7 +803,7 @@ for(const id of dkeys(DATA.augments)){const d=DATA.augments[id];
  if(!AUG_CODE[id])CORE_PROBLEMS.push('augments.'+id+' is in game-data.json but has no code in core.js (AUG_CODE). A new augment needs code as well as data.');
  AUG[id]=Object.assign({id,name:d.name,rar:Math.max(0,RAR.indexOf(d.rarity)),tags:d.tags||[],desc:tpl(d.text,d.values),v:d.values||{}},AUG_CODE[id]||{});
  wVariants(AUG[id],d,d.values||{});   /* name and card text while playing that weapon */
- if(d.cap&&Array.isArray(d.cap.keys)){AUG[id].capKeys=d.cap.keys.slice();AUG[id].capText=tpl(d.cap.text,d.values);const u=Object.assign({},AUG[id].v),lim=d.cap.limit||null;for(const k of d.cap.keys)u[k]=lim&&lim[k]!=null?lim[k]:UNCAP_BIG;AUG[id].vU=u;if(lim)AUG[id].capTextU=tpl(d.cap.text,Object.assign({},d.values,lim))}   // cap.limit: a cut cap rises to this instead of vanishing (Mini Me: frame rate)   // Bolt Cutter: values with the caps lifted
+ if(d.cap&&Array.isArray(d.cap.keys)){AUG[id].capKeys=d.cap.keys.slice();AUG[id].capText=tpl(d.cap.text,d.values);const u=Object.assign({},AUG[id].v),lim=d.cap.limit||null;for(const k of d.cap.keys)u[k]=lim&&lim[k]!=null?lim[k]:UNCAP_BIG;AUG[id].vU=u;if(lim)AUG[id].capTextU=tpl(d.cap.text,Object.assign({},d.values,lim));if(d.cap.textU!=null)AUG[id].capTextU=tpl(d.cap.textU,d.values)}   // cap.limit: a cut cap rises to this instead of vanishing (Mini Me: frame rate)   // Bolt Cutter: values with the caps lifted
 if(SHOW_MULT[id])AUG[id].showMult=SHOW_MULT[id];if(SHOW_POW[id])AUG[id].showPow=SHOW_POW[id];if(SHOW_CRIT[id])AUG[id].showCrit=SHOW_CRIT[id]}
 
 const TUNE={},TUNE_IDS=['hp','pow','spd','spin','reach','armor','crit','regen','knock','impact','mini'];
@@ -871,16 +874,16 @@ const ITEM_CODE={
 function rampWith(W,add){const r=Object.assign({},W.rampDef);for(const k in add)if(k in r)r[k]=k==='hitsPerArrow'?Math.max(1,r[k]-add[k]):+(r[k]+add[k]).toFixed(2);return tpl(DATA.weapons[W.id].rampText,r)}
 const ITEM={};
 for(const id of dkeys(DATA.consumables||{})){const d=DATA.consumables[id];if(!ITEM_CODE[id])CORE_PROBLEMS.push('consumables.'+id+' is in game-data.json but has no code in core.js (ITEM_CODE).');
- ITEM[id]=wVariants(Object.assign({id,name:d.name,desc:tpl(d.text,d.values),cost:d.cost,v:d.values||{},tags:[],weight:d.weight==null?1:d.weight},ITEM_CODE[id]||{}),d,d.values||{})}
+ ITEM[id]=wVariants(Object.assign({id,name:d.name,desc:tpl(d.text,d.values),cost:d.cost,costGrowth:d.costGrowth||1,v:d.values||{},tags:[],weight:d.weight==null?1:d.weight},ITEM_CODE[id]||{}),d,d.values||{})}
 addSourceKind({kind:'item',stage:'early',list:run=>(run.active||[]).filter(id=>ITEM[id]).map(id=>({def:ITEM[id],st:srcState(run,'item:'+id),v:ITEM[id].v}))});
-function buyItem(run,i){const o=run.shop.items&&run.shop.items[i];if(!o||o.sold)return false;run.bag=run.bag||[];if(run.bag.length>=bagSize(run))return false;const c=itemCost(run,o.id);if(run.gold<c)return false;run.gold-=c;o.sold=true;run.bag.push({id:o.id,use:false});return true}
+function buyItem(run,i){const o=run.shop.items&&run.shop.items[i];if(!o||o.sold)return false;run.bag=run.bag||[];if(run.bag.length>=bagSize(run))return false;const c=itemCost(run,o.id);if(run.gold<c)return false;run.gold-=c;o.sold=true;run.bag.push({id:o.id,use:false});run.itemBuys=run.itemBuys||{};run.itemBuys[o.id]=(run.itemBuys[o.id]||0)+1;return true}
 function toggleItem(run,i){const b=run.bag&&run.bag[i];if(!b||b.aug||b.id==='cutter'||b.id==='crystal'||b.id==='ticket')return false;b.use=!b.use;return true}
-function sellItem(run,i){const b=run.bag&&run.bag[i];if(!b)return false;run.gold+=b.aug?sellValue(run,b.aug):Math.floor(ITEM[b.id].cost/2);run.bag.splice(i,1);return true}
+function sellItem(run,i){const b=run.bag&&run.bag[i];if(!b)return false;if(b.sealedNew||(b.keep&&b.keep.sealedNew))modStat(run,'sealedSold');run.gold+=b.aug?sellValue(run,b.aug):Math.floor(ITEM[b.id].cost/2);run.bag.splice(i,1);return true}
 /* Bagging an augment: buy a shop augment into the item bag instead of a socket (one bagged augment at a time; it takes a bag slot and does nothing
    there). Socket it later from the bag when there is room (unbagAug). Bag entry: {aug: id}. */
 function bagAug(run,i){const o=run.shop.offers[i];run.bag=run.bag||[];if(!o||o.sold||run.bag.length>=bagSize(run)||run.bag.some(x=>x.aug))return false;const c=augCost(run,o.id);if(run.gold<c)return false;
- run.gold-=c;o.sold=true;run.bag.push({aug:o.id});return true}
-function unbagAug(run,i){const b=run.bag&&run.bag[i];if(!b||!b.aug||run.augs.length>=run.slots)return false;run.bag.splice(i,1);run.augs.push(b.keep||{id:b.aug,n:0,f:{}});return true}
+ run.gold-=c;o.sold=true;const e={aug:o.id};if(o.curse)e.curse=o.curse;if(o.sealed)e.sealedNew=1;run.bag.push(e);noteSealed(run,o);return true}
+function unbagAug(run,i){const b=run.bag&&run.bag[i];if(!b||!b.aug||run.augs.length>=run.slots)return false;run.bag.splice(i,1);run.augs.push(b.keep||newAug({id:b.aug,curse:b.curse,sealed:b.sealedNew}));return true}
 function canBag(run){run.bag=run.bag||[];return run.bag.length<bagSize(run)&&!run.bag.some(x=>x.aug)}   // room in the bag, and no augment bagged yet
 function bagOwned(run,i){const a=run.augs[i];if(!a||!canBag(run))return false;run.augs.splice(i,1);run.bag.push({aug:a.id,keep:a});return true}   // an owned augment into the bag (keeps its growth)
 /* The Free Shop Ticket (legendary trophy, used from the bag in the shop): everything in the current shop costs $0 until it is rerolled or replaced. */
@@ -922,6 +925,7 @@ function fire(S,hook,x){
  const augs=S.run.augs,echo=echoKeep(S.run);
  for(let i=0;i<augs.length;i++){if(echo&&i>=echo)continue;   // Echoing Void
   if(isOff(S,augs[i]))continue;let a=half&&half[i]?half[i]:augs[i];
+  if(st_&&augs[i].curse&&CURSES[augs[i].curse]&&AUG[augs[i].id])call('curse:'+augs[i].id,AUG[augs[i].id],applyCurse,augs[i],null);   // Cursed Stock: the augment's curse, logged as its own stat line
   let def=AUG[a.id];if(!def)continue;
   if(augs[i].id==='mirror'){const nb=augs[i+1];if(!nb||nb.id==='mirror'||isOff(S,nb)||!AUG[nb.id])continue;def=AUG[nb.id];if(!a.sh||a.sh.id!==nb.id)a.sh={id:nb.id,n:0,f:{}};a=a.sh}
   const fn=def[hook];if(!fn)continue;
@@ -956,7 +960,8 @@ function statDiff(P,key,s){const L=P.log[key]||(P.log[key]={});
 /* Damage a hit (or the player's stats, st true) would deal from Power and Mult, counting the layers still waiting to apply. */
 function boostEff(o,st){const a=st?'pow':'power',I=o.inc,M=o.more;return o[a]*o.mult*(1+(I[a]||0))*(M[a]==null?1:M[a])*(1+(I.mult||0))*(M.mult==null?1:M.mult)}
 /* Sockets switched off this fight (The Null, The Reflection). S.off is a Set of owned augments; S.disabled is the first, for older code. */
-function isOff(S,a){return!!(S.off&&S.off.has(a))}
+function isOff(S,a){return!!(S.off&&S.off.has(a))||crackedAug(S.run,a)}
+function crackedAug(run,a){if(!run||!run.cracks||!run.cracks.length)return false;const i=run.augs.indexOf(a);return i>=0&&run.cracks.includes(i)}   // Fragile Sockets: an augment in a cracked socket does nothing
 /* Works the player's stats out again mid-fight (after a socket is switched off or back on). Keeps the HP share. */
 function refreshStats(S){const pl=S.player,f=pl.maxhp>0?pl.hp/pl.maxhp:1,P=calcPlayer(S.run,S);P.bst=P.bst||null;S.P=P;pl.maxhp=P.hp;pl.hp=Math.max(1,Math.min(P.hp,P.hp*f));pl.armor=P.armor+(S.ramp&&S.ramp.armor||0);
  if(!P.W.fist&&pl.ws.length!==P.blades){pl.ws=[];for(let i=0;i<P.blades;i++)pl.ws.push(mkW(P.W.type,0,P.reach,P.spin,Object.assign({every:P.W.fireEvery},wOpt(P.W,i,P.blades,.5))))}}
@@ -1026,20 +1031,20 @@ function newFight(run,o){
  o=o||{};
  const S={run,rsrc:o.rsrc||run,t:0,balls:[],projs:[],fx:[],texts:[],snd:[],marks:[],hitCount:0,overtime:1,done:null,freeze:0,statusAcc:0,
   vis:!!(o.juice||o.preview),juice:!!o.juice,preview:!!o.preview,kills:0,dmg:0,bestHit:0,pulses:[],last:null,bounces:0,lastBounce:-9,gold:0,chill:1,disabled:null,boss:null,bossDef:null,
-  ramp:{pow:0,mult:0,spin:1,reach:0,arrows:0,hits:0,spd:0,crit:0,critOver:2,armor:0},count:{},over:{spd:0,spin:0},src:null,cur:null,dmgBy:{},trig:{},hitStat:{},dynStat:{},hookHits:0,hitKey:null,hitOwner:null,miniBounce:0,miniTouch:0,miniHunt:0,miniHuntShare:0,ice:[],pockets:null,bossNote:'',hotWalls:null,off:null,ach:achBlank()};
+  ramp:{pow:0,mult:0,spin:1,reach:0,arrows:0,hits:0,spd:0,crit:0,critOver:2,armor:0},count:{},over:{spd:0,spin:0},src:null,cur:null,dmgBy:{},trig:{},hitStat:{},dynStat:{},hookHits:0,hitKey:null,hitOwner:null,miniBounce:0,miniTouch:0,miniHunt:0,miniHuntShare:0,ice:[],pockets:null,bossNote:'',hotWalls:null,off:null,ach:achBlank(),minHpF:1};
  const T=run.tier,enc=run.enc;
  {const wk=(has(run,'weak')?1-TROPHY.weak.v.percent/100:1)*(has(run,'weakL')?1-TROPHY.weakL.v.percent/100:1),Z=tierScale(T);S.hs=Z.hs*wk;S.bhs=Z.bhs*wk*(T===1?(RULES.scaling.firstBossHpPercent||100)/100:1);S.ds=Z.ds}
  S.refHp=IMP?(IMP.minReferenceHp||0)*S.hs:0;S.hold=false;S.endlessFight=T>RULES.run.tiersToWin;
  if(!S.preview&&!o.keepItems){run.active=(run.bag||[]).filter(x=>x.use&&ITEM[x.id]&&x.id!=='crystal'&&x.id!=='cutter').map(x=>x.id);run.bag=(run.bag||[]).filter(x=>!x.use||x.id==='crystal'||x.id==='cutter')}   // bagged augments (x.aug) are never "used"   // items switched on are used up now
  S.lock=!S.preview&&(run.active||[]).includes('padlock');S.talisman=!S.preview&&(run.active||[]).includes('talisman');
  S.off=new Set();{const bc=enc.boss&&BOSS[enc.boss]&&BOSS[enc.boss].code;if(bc&&bc.offAtStart&&!S.preview&&!S.lock)for(const a of bc.offAtStart(run,BOSS[enc.boss].v))if(a)S.off.add(a)}S.disabled=[...S.off][0]||null;   // The Null and The Reflection switch sockets off
- for(const a of run.augs){a.f={};if(a.sh)a.sh.f={}}
+ for(const a of run.augs){a.f={};if(a.sh)a.sh.f={};if(!S.preview&&a.sealedNew)delete a.sealedNew}   // a sealed buy counts as used once it goes into a fight
  if(run.src)for(const k in run.src)run.src[k].f={};   // per-fight state of trophies and other sources
  S.ate=[];if(!S.preview)for(let i=0;i<run.augs.length;i++){const a=run.augs[i],d=AUG[a.id];if(d&&d.beforeFight)d.beforeFight(a,S,i,d.v)}   // Maw: may remove the augment below it
  S.src=sourceLists(run);
  const P=S.P=calcPlayer(run,S),W=P.W;
  S.ach.blades=P.W.fist?0:P.blades;   // ach: weapons carried, before The Thief takes any
- const pl=S.player=mkBall({team:0,player:true,kind:'player',x:AW*.2,y:AH/2,r:P.size,hp:P.hp,spd:P.spd,armor:P.armor,col:DATA.theme.balls.player});
+ const pl=S.player=mkBall({team:0,player:true,kind:'player',x:AW*.2,y:AH/2,r:P.size,hp:P.hp,spd:P.spd,armor:P.armor,col:ballCol(run)});
  for(let i=0;i<P.blades;i++)pl.ws.push(mkW(W.type,0,P.reach,P.spin,Object.assign({every:W.fireEvery},wOpt(W,i,P.blades,.5))));
  pl.ramp=S.ramp;pl.lb=-9;pl.hc=0;launch(S,pl);S.balls.push(pl);
  const spots=[];
@@ -1053,7 +1058,7 @@ function newFight(run,o){
    augments apply to them; it never feeds the weapon ramp. It counts as a Mini (Hive Mind, Underdog) but ignores the Mini cap. */
 function spawnMiniYou(S,v,x,y){
  const p=S.player,P=S.P,W=P.W,share=v.damagePercent/100;
- const b=mkBall({team:0,mini:true,miniYou:true,kind:'miniyou',x:clamp(x==null?p.x+(rnd(S.rsrc)-.5)*70:x,v.radius,AW-v.radius),y:clamp(y==null?p.y+(rnd(S.rsrc)-.5)*70:y,v.radius,AH-v.radius),r:v.radius,hp:P.hp*v.hpPercent/100,spd:P.spd,armor:P.armor*Math.max(RULES.minis.armorPercent/100,P.miniArmor),col:DATA.theme.balls.player});
+ const b=mkBall({team:0,mini:true,miniYou:true,kind:'miniyou',x:clamp(x==null?p.x+(rnd(S.rsrc)-.5)*70:x,v.radius,AW-v.radius),y:clamp(y==null?p.y+(rnd(S.rsrc)-.5)*70:y,v.radius,AH-v.radius),r:v.radius,hp:P.hp*v.hpPercent/100,spd:P.spd,armor:P.armor*Math.max(RULES.minis.armorPercent/100,P.miniArmor),col:ballCol(S.run)});
  if(!W.fist)for(let i=0;i<P.blades;i++)b.ws.push(mkW(W.type,0,P.reach*v.reachPercent/100,P.spin,{ang:i*TAU/P.blades+rnd(S.rsrc)*TAU,every:W.fireEvery,ft:.6+i*.35,share,kb:P.kb*share}));
  b.share=share;b.owner=S.player;launch(S,b);S.balls.push(b);return b;
 }
@@ -1163,7 +1168,7 @@ function enemyHit(S,att,t,pow,pierce){   // pierce: ignores Armor (The Samurai's
  const atCap=!pierce&&raw>0&&raw-t.armor<=capd;if(t.player&&raw>0){count(S,'hitsTaken');if(atCap)count(S,'hitsCapped')}   // how often your Armor reaches its cap (tests, breakdown)
  let held=0;if(t.player||t.twin){const x={att,raw,d,capped:atCap,held:0,t};if(t.twin)asHalf(S,t,()=>fire(S,'onHurt',x));else fire(S,'onHurt',x);held=Math.min(d,x.held||0)}   // x.held: damage an augment takes off now (Cushion deals it later)if(t.player)count(S,'taken:'+(att?(att.ram?'ram':att.kind):'other'),d);   // damage taken by source (tests)
  count(S,'hurt');if(att&&att.vamp&&att.alive)heal(S,att,d*att.vamp,true);   // Vampiric elite
- t.hp-=d-held;t.flash=.12;text(S,t.x,t.y-t.r,d-held,'hurt');snd(S,'hurt');
+ t.hp-=d-held;t.flash=.12;text(S,t.x,t.y-t.r,d-held,'hurt');snd(S,'hurt');if(t.player)lowHp(S,t);
  if(S.P.hurtInv>0&&(t.player||t.mini||t.twin))t.inv=Math.max(t.inv,S.P.hurtInv);   // Second Skin: a moment of immunity after a hit
  if(t.hp<=0){if(t.player)playerDown(S);else{t.alive=false;fx(S,{k:'burst',x:t.x,y:t.y,col:t.col,n:8});if(t.twin)dropHalf(S,t)}}
 }
@@ -1204,16 +1209,16 @@ function playerHit(S,t,src,f,base,main){
  if(main){const x=P.rampX,D=P.W.rampDef,A=P.rampAdd||{};R.hits++;   // A: flat additions (Ramp Oil)
   if(D.power)R.pow+=(D.power+(A.power||0))*x;
   if(D.mult)R.mult+=(D.mult+(A.mult||0))*x;
-  if(D.spinPercent)R.spin=Math.min(D.maxSpinMultiplier||4,R.spin+(D.spinPercent+(A.spinPercent||0))/100*x);
-  if(D.reach)R.reach=Math.min(D.maxReach||220,R.reach+(D.reach+(A.reach||0))*x);
+  if(D.spinPercent)R.spin+=(D.spinPercent+(A.spinPercent||0))/100*x;   // your Ramp has no cap of its own (12-01): the Spin stat cap still applies in step
+  if(D.reach)R.reach+=(D.reach+(A.reach||0))*x;
   if(D.hitsPerArrow){const g=x/Math.max(1,D.hitsPerArrow-(A.hitsPerArrow||0)),bw=S.rampBow;if(bw){bw.arr=(bw.arr||0)+g;R.arrows=Math.max(R.arrows,bw.arr)}else R.arrows+=g}}   // a bow's arrows feed that bow's own ramp; R.arrows shows the highest
  if(hooks){fire(S,'afterHit',c);if(c.crit)fire(S,'onCrit',c)}
  return c.dealt;
 }
 function bounceEvent(S,b){
  S.lastBounce=S.t;const D=S.P.W.rampDef;
- for(let k=0;k<S.P.bounceX;k++){S.bounces++;count(S,'bounces');fire(S,'onBounce',b);if(D.speedPercentPerBounce&&(b.player||b.twin))S.ramp.spd=Math.min((D.maxSpeedBonusPercent||180)/100,S.ramp.spd+(D.speedPercentPerBounce+((S.P.rampAdd||{}).speedPercentPerBounce||0))/100*S.P.rampX);
-  if(D.armorPerBounce&&b.player){const g=Math.min((D.maxArmorBonus||6)-(S.ramp.armor||0),(D.armorPerBounce+((S.P.rampAdd||{}).armorPerBounce||0))*S.P.rampX);if(g>0){S.ramp.armor=(S.ramp.armor||0)+g;b.armor+=g}}}   // Bare Fists: Armor per bounce too
+ for(let k=0;k<S.P.bounceX;k++){S.bounces++;count(S,'bounces');fire(S,'onBounce',b);if(D.speedPercentPerBounce&&(b.player||b.twin))S.ramp.spd+=(D.speedPercentPerBounce+((S.P.rampAdd||{}).speedPercentPerBounce||0))/100*S.P.rampX;
+  if(D.armorPerBounce&&b.player){const g=(D.armorPerBounce+((S.P.rampAdd||{}).armorPerBounce||0))*S.P.rampX;if(g>0){S.ramp.armor=(S.ramp.armor||0)+g;b.armor+=g}}}   // Bare Fists: Armor per bounce too
  if(b.player&&S.boss&&S.boss.alive&&S.bossDef.code.onPlayerBounce)S.bossDef.code.onPlayerBounce(S,b,S.bossDef.v);
 }
 /* Geometry helpers. seg() gives a weapon's blade as a line [x1,y1,x2,y2]. */
@@ -1234,6 +1239,7 @@ function step(S,dt){
  if(live){
   if(S.t>CB.overtimeStartsAt)S.overtime=1+(S.t-CB.overtimeStartsAt)*CB.overtimePercentPerSecond/100;
   if(S.t>CB.timeLimit){S.done='lose';return}
+ if(S.player&&S.player.alive&&S.player.player)lowHp(S,S.player);   // Fragile Sockets: lowest HP this fight
   fire(S,'onTick',dt);if(S.twins)for(const t of S.twins)if(t.alive)asHalf(S,t,()=>fire(S,'onTick',dt));   // each Mitosis half ticks its own augments
   if(S.boss&&S.boss.alive&&S.bossDef.code.tick)S.bossDef.code.tick(S,S.boss,dt,S.bossDef.v);
   if(S.boss&&S.boss.alive&&!S.boss.p2&&S.bossDef.code.phase2&&S.boss.hp<S.boss.maxhp*.5){S.boss.p2=1;fx(S,{k:'ring',x:S.boss.x,y:S.boss.y,r:130,col:DATA.theme.page.mult});snd(S,'boom');S.bossDef.code.phase2(S,S.boss,S.bossDef.v)}   // phase 2 at half HP
@@ -1388,9 +1394,9 @@ function step(S,dt){
 
 /* ---------- 6. run and shop ---------- */
 /* A run is plain JSON so it can be snapshotted: no functions, no references to fight state. */
-function newRun(weapon,seed){
+function newRun(weapon,seed,mods){
  const RN=RULES.run;
- const run={seed,rs:seed|0,weapon,tier:1,stage:0,gold:RN.startGold,augs:[],slots:RN.startSlots,shelf:0,intCap:RULES.economy.interestCap,tune:Object.fromEntries(TUNE_IDS.map(k=>[k,0])),trophies:[],bosses:[],
+ const run={seed,rs:seed|0,weapon,mods:cleanMods(mods),tier:1,stage:0,gold:RN.startGold,augs:[],slots:RN.startSlots,shelf:0,intCap:RULES.economy.interestCap,tune:Object.fromEntries(TUNE_IDS.map(k=>[k,0])),trophies:[],bosses:[],
   shop:null,enc:null,pending:null,bag:[],active:[],endless:false,grown:0,stats:{fights:0,kills:0,bestHit:0,dmg:0}};
  const pool=BOSS_POOL.slice();for(let i=pool.length-1;i>0;i--){const j=rnd(run)*(i+1)|0;[pool[i],pool[j]]=[pool[j],pool[i]]}
  const need=RN.tiersToWin-1;run.bosses=[];   // a boss with minTier never comes before that tier; the shuffled pool is otherwise used in order
@@ -1430,7 +1436,7 @@ function genEnc(run){
 }
 function augCost(run,id){if(run.shop&&run.shop.free)return 0;return Math.max(1,COST[AUG[id].rar]-(has(run,'coupon')?TROPHY.coupon.v.discount:0)-(has(run,'couponL')?TROPHY.couponL.v.discount:0))}   // shop.free: a Free Shop Ticket was used on this shop
 function sellValue(run,id){const c=COST[AUG[id].rar];return has(run,'recycleL')?Math.floor(c*TROPHY.recycleL.v.percent/100):has(run,'recycle')?c:Math.floor(c*RULES.economy.sellPercent/100)}
-function itemCost(run,id){return run.shop&&run.shop.free?0:ITEM[id].cost}
+function itemCost(run,id){const d=ITEM[id];return run.shop&&run.shop.free?0:Math.round(d.cost*Math.pow(d.costGrowth,(run.itemBuys&&run.itemBuys[id])||0))}   // costGrowth (Bolt Cutter): each one bought this run multiplies the next one's price
 function bagSize(run){return CONS.bagSize+((run&&run.bagX)||0)}   // the Big Satchel adds slots
 function tuneCost(run,k){if(run.shop&&run.shop.free)return 0;return(TUNE[k].cost!=null?TUNE[k].cost:RULES.economy.tuneUpBaseCost)+(TUNE[k].costStep!=null?TUNE[k].costStep:RULES.economy.tuneUpCostStep)*(run.tune[k]||0)}   // cap tune-ups can set their own starting "cost"
 /* needs "blade" (augments and tune-ups in the data): only offered to weapons with a blade or bow, not Bare Fists, where Spin, Reach and Knockback do nothing. */
@@ -1445,23 +1451,25 @@ function rollShop(run,keepReroll){
   let c=ids.filter(k=>AUG[k].rar===r&&free(k));
   if(!c.length)c=ids.filter(free);
   if(!c.length)c=ids.filter(k=>!owned.has(k)&&!offers.some(o=>o.id===k));
-  if(c.length)offers.push({id:pick(run,c),sold:false})}
+  if(c.length){const o={id:pick(run,c),sold:false};if(modOn(run,'cursed')&&rnd(run)*100<MODS.cursed.v.chancePercent){const k=rollCurse(run);if(k)o.curse=k}offers.push(o)}}   // Cursed Stock
+ if(modOn(run,'sealed')&&offers.length){const ix=offers.map((o,i)=>i);for(let k=0;k<Math.min(MODS.sealed.v.count||1,ix.length);k++){const j=ix.splice(rnd(run)*ix.length|0,1)[0];offers[j].sealed=1}}   // Sealed Shop: face down until bought
  const tk=Object.keys(TUNE).filter(k=>TUNE[k].weight>0&&fits(run,DATA.tuneUps[k])&&!(TUNE[k].cap&&uncapped(run,TUNE[k].cap))&&!(TUNE[k].cap==='armor'&&capRaise(run,'armor')>=95-baseCap('armor'))&&afford(tuneCost(run,k))),tunes=[],nt=Math.min(tk.length,RULES.run.shopTuneUps);
  while(tunes.length<nt){const left=tk.filter(k=>!tunes.some(t=>t.k===k));let tw=0;for(const k of left)tw+=TUNE[k].weight;let x=rnd(run)*tw,k=left[0];for(const q of left){x-=TUNE[q].weight;if(x<0){k=q;break}}tunes.push({k,sold:false})}   // weighted: Hatchling is rarer
  const base=rerollBase(run);
  const ik=Object.keys(ITEM).filter(k=>ITEM[k].weight>0&&fits(run,DATA.consumables[k])&&afford(ITEM[k].cost)),items=[];   // weight 0: never in the shop (the Free Shop Ticket)
  for(let i=0;i<Math.min(CONS.shopItems,ik.length);i++){const left=ik.filter(k=>!items.some(x=>x.id===k)&&!(k==='crystal'&&!voidPool(run).length));if(!left.length)break;let tw=0;for(const k of left)tw+=ITEM[k].weight;let x=rnd(run)*tw,k=left[0];for(const q of left){x-=ITEM[q].weight;if(x<0){k=q;break}}items.push({id:k,sold:false})}   // weighted (items' "weight", default 1)
- run.shop={offers,tunes,items,reroll:keepReroll?run.shop.reroll+RULES.economy.rerollCostStep:base};
+ run.shop={offers,tunes,items,reroll:keepReroll?run.shop.reroll+RULES.economy.rerollCostStep:modOn(run,'leash')&&run.shop?run.shop.reroll:base};   // Short Leash: a new shop keeps the reroll price
 }
 /* Shop lock: a locked shop comes back after the next fight instead of a new one (sold slots stay sold). A shop that came back (kept) can't be
    locked again; the next new shop can. Rerolling makes a new shop, so it drops the lock. */
 function rerollBase(run){return has(run,'couponL')?TROPHY.couponL.v.rerollBase:has(run,'coupon')?TROPHY.coupon.v.rerollBase:RULES.economy.rerollBaseCost}
 function toggleLock(run){const sh=run.shop;if(!sh||sh.kept)return false;sh.locked=!sh.locked;return true}
 function buyOffer(run,i){const o=run.shop.offers[i];if(!o||o.sold||run.augs.length>=run.slots)return false;const c=augCost(run,o.id);if(run.gold<c)return false;run.gold-=c;o.sold=true;   // cap Legendaries: the cap is gone for the rest of the run
- run.augs.push({id:o.id,n:0,f:{}});return true}
+ run.augs.push(newAug(o));noteSealed(run,o);return true}
 function buyTune(run,i){const t=run.shop.tunes[i];if(!t||t.sold)return false;const c=tuneCost(run,t.k);if(run.gold<c)return false;run.gold-=c;t.sold=true;run.tune[t.k]=(run.tune[t.k]||0)+1;return true}
-function reroll(run){const c=run.shop.reroll;if(run.gold<c)return false;run.gold-=c;rollShop(run,true);return true}
-function sellAug(run,i){const a=run.augs[i];if(!a)return false;run.gold+=sellValue(run,a.id);run.augs.splice(i,1);return true}
+function reroll(run){const c=run.shop.reroll;if(run.gold<c)return false;run.gold-=c;rollShop(run,true);modStat(run,'rerolls');return true}
+function sellAug(run,i){const a=run.augs[i];if(!a)return false;if(a.sealedNew)modStat(run,'sealedSold');   // a sealed buy sold before any fight (secret achievement)
+ run.gold+=sellValue(run,a.id);run.augs.splice(i,1);return true}
 /* Moves the augment at socket i so it ends up at socket j (drag and drop). */
 function moveAugTo(run,i,j){const n=run.augs.length;if(i===j||i<0||j<0||i>=n||j>=n)return false;const a=run.augs.splice(i,1)[0];run.augs.splice(j,0,a);return true}
 function moveAug(run,i,d){const j=i+d;if(j<0||j>=run.augs.length)return false;const t=run.augs[i];run.augs[i]=run.augs[j];run.augs[j]=t;return true}
@@ -1476,7 +1484,9 @@ function payout(run,S){
  let total=0;for(const l of lines)total+=l[1];run.gold+=total;
  const s=run.stats;s.fights++;s.kills+=S.kills;s.dmg+=S.dmg;if(S.bestHit>s.bestHit)s.bestHit=S.bestHit;
  const rc=run.count||(run.count={});for(const k in S.count)rc[k]=(rc[k]||0)+S.count[k];   // run-long counters
- return{lines,total};
+ let crack=null;run.lastCrack=null;if(modOn(run,'fragile')&&S.minHpF*100<MODS.fragile.v.belowPercent){crack=crackSocket(run);if(crack!=null){run.lastCrack=crack;modStat(run,'cracks')}}   // Fragile Sockets
+ if(S.minHpF<(run.minHpRun==null?1:run.minHpRun))run.minHpRun=S.minHpF;
+ return{lines,total,crack};
 }
 /* Moves the run to the next fight. After a boss it also queues three trophies to pick from. */
 /* Endless mode starts (after the final boss): +endlessSlots sockets, past the socket cap. */
@@ -1489,7 +1499,7 @@ function advance(run){
   run.pending=p.length?p:null;run.pendingL=L&&!!p.length;{const g=bossHpFor(run.tier);run.bossHp=bossHp(run)+g;run.lastBossHp=g}run.tier++;run.stage=0;run.grown=(run.grown||0)+1;if(!run.bosses[run.tier-1])run.bosses[run.tier-1]=pick(run,BOSS_POOL.concat(FINAL_BOSS));
  }else run.stage++;
  if(run.plan&&run.planTier===run.tier)run.enc=run.plan[run.stage];else planTier(run);
- if(run.shop&&run.shop.locked){run.shop.locked=false;run.shop.kept=true;run.shop.reroll=rerollBase(run)}else rollShop(run);   // a locked shop comes back once
+ if(run.shop&&run.shop.locked){run.shop.locked=false;run.shop.kept=true;if(!modOn(run,'leash'))run.shop.reroll=rerollBase(run)}else rollShop(run);   // a locked shop comes back once
 }
 function pickTrophy(run,id){
  if(!run.pending||!run.pending.includes(id))return false;
@@ -1503,5 +1513,31 @@ function pickTrophy(run,id){
  return true;
 }
 
-const CORE={WCUR,curWeapon,nameFor,descFor,augV,canCut,useCutter,bossHp,bossHpFor,velExtra,ironExtra,startEndless,bagAug,unbagAug,canBag,bagOwned,useTicket,bagSize,itemCost,nHas,toggleLock,rerollBase,statView,shopState,openMarket,pickVoid,voidPool,isVoid,VOID_RAR,rampWith,statusesApplied,LTN,capOf,baseCap,CAP_KEYS,shownMult,shopMult,ITEM,CONS,buyItem,toggleItem,sellItem,ENEMY_CODE,ELITE,isOff,setOff,DATA,RULES,AW,AH,TAU,WEAPONS,ENEMY,BOSS,AUG,TUNE,TROPHY,RAR,COST,CORE_PROBLEMS,tpl,rnd,newRun,newFight,step,calcPlayer,genEnc,planTier,encAt,endlessScale,short,addSourceKind,addChill,freeze,srcState,sourceLists,fire,inc,more,hasTag,count,rollShop,buyOffer,buyTune,reroll,sellAug,moveAug,moveAugTo,payout,advance,pickTrophy,augCost,sellValue,tuneCost,bossFor,seg,enemies,minis};
+/* ---------- 7. difficulty modifiers (data: modifiers) ----------
+   Picked before a run (run.mods = {id:1}); each has points, and the sum puts the run in a difficulty tier (modifiers.tiers: name, min points, ball colour).
+   sealed  one shop augment is face down (offer.sealed) until bought
+   leash   reroll prices never reset: a new shop keeps the last reroll price
+   cursed  shop augments may carry a curse (offer.curse -> the socketed augment's a.curse), a stat drawback while it works
+   fragile a won fight that dropped below belowPercent HP cracks a random socket (run.cracks: socket indexes); an augment there does nothing until repaired */
+const MODS=(DATA.modifiers&&DATA.modifiers.list)||{},MOD_IDS=Object.keys(MODS).filter(k=>k[0]!=='_'),CURSES=(DATA.modifiers&&DATA.modifiers.curses)||{},DIFF=(DATA.modifiers&&DATA.modifiers.tiers)||[{name:'Standard',min:0}];
+function cleanMods(m){const o={};for(const id of MOD_IDS)if(m&&m[id])o[id]=1;return o}
+function modOn(run,id){return!!(run&&run.mods&&run.mods[id]&&MODS[id])}
+function modPoints(mods){let p=0;for(const id of MOD_IDS)if(mods&&mods[id])p+=MODS[id].points||0;return p}
+function diffIndex(mods){const p=modPoints(mods);let k=0;DIFF.forEach((t,i)=>{if(p>=t.min)k=i});return k}
+function diffOf(mods){return DIFF[diffIndex(mods)]}
+function ballCol(run){const t=run&&run.mods?diffOf(run.mods):null;return t&&t.ball||DATA.theme.balls.player}
+function modStat(run,k,n){const m=run.modStats||(run.modStats={});m[k]=(m[k]||0)+(n==null?1:n)}
+function noteSealed(run,o){if(!o.sealed)return;modStat(run,'sealedBought');if(AUG[o.id]&&RAR[AUG[o.id].rar]==='Legendary')modStat(run,'sealedLegendary')}
+function newAug(o){const a={id:o.id,n:0,f:{}};if(o.curse)a.curse=o.curse;if(o.sealed)a.sealedNew=1;return a}   // sealedNew: bought sealed, not in a fight yet
+const curseFits=(run,k)=>{const c=CURSES[k];if(!c||k[0]==='_')return false;const W=WEAPONS[run.weapon];return!(c.needs==='blade'&&(W.fist||W.type==='bow'))&&!(c.needs==='notFist'&&W.fist)};
+function rollCurse(run){const ks=Object.keys(CURSES).filter(k=>curseFits(run,k));return ks.length?pick(run,ks):null}
+function applyCurse(a,S,P){const c=CURSES[a.curse];if(!c||typeof P[c.stat]!=='number')return;if(c.mode==='inc')inc(P,c.stat,c.value);else P[c.stat]+=c.value}
+function curseText(k){const c=CURSES[k];return c?c.text:''}
+function lowHp(S,p){if(p.maxhp>0){const f=Math.max(0,p.hp)/p.maxhp;if(f<S.minHpF)S.minHpF=f}}
+function isCracked(run,i){return!!(run&&run.cracks&&run.cracks.includes(i))}
+function repairCost(run){const v=(MODS.fragile||{}).v||{};return run.shop&&run.shop.free?0:(v.repairBase||0)+(v.repairPerTier||0)*run.tier}
+function repairSocket(run,i){if(!isCracked(run,i))return false;const c=repairCost(run);if(run.gold<c)return false;run.gold-=c;run.cracks=run.cracks.filter(x=>x!==i);modStat(run,'repairs');return true}
+function crackSocket(run){const ok=[];for(let i=0;i<run.slots;i++)if(!isCracked(run,i))ok.push(i);if(!ok.length)return null;const i=pick(run,ok);(run.cracks||(run.cracks=[])).push(i);return i}
+
+const CORE={MODS,MOD_IDS,CURSES,DIFF,cleanMods,modOn,modPoints,diffIndex,diffOf,ballCol,curseText,isCracked,repairCost,repairSocket,crackSocket,crackedAug,WCUR,curWeapon,nameFor,descFor,augV,canCut,useCutter,bossHp,bossHpFor,velExtra,ironExtra,startEndless,bagAug,unbagAug,canBag,bagOwned,useTicket,bagSize,itemCost,nHas,toggleLock,rerollBase,statView,shopState,openMarket,pickVoid,voidPool,isVoid,VOID_RAR,rampWith,statusesApplied,LTN,capOf,baseCap,CAP_KEYS,shownMult,shopMult,ITEM,CONS,buyItem,toggleItem,sellItem,ENEMY_CODE,ELITE,isOff,setOff,DATA,RULES,AW,AH,TAU,WEAPONS,ENEMY,BOSS,AUG,TUNE,TROPHY,RAR,COST,CORE_PROBLEMS,tpl,rnd,newRun,newFight,step,calcPlayer,genEnc,planTier,encAt,endlessScale,short,addSourceKind,addChill,freeze,srcState,sourceLists,fire,inc,more,hasTag,count,rollShop,buyOffer,buyTune,reroll,sellAug,moveAug,moveAugTo,payout,advance,pickTrophy,augCost,sellValue,tuneCost,bossFor,seg,enemies,minis};
 if(typeof module!=='undefined')module.exports=CORE;

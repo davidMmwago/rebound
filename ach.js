@@ -40,6 +40,7 @@ const COLLECT={
  augs:()=>U.prof().seen.augs, void:()=>U.prof().seen.void, 'augs+void':()=>U.prof().seen.augs.concat(U.prof().seen.void),
  trophies:()=>U.prof().seen.trophies, items:()=>U.prof().seen.items, wonWith:()=>U.prof().seen.wonWith||[],
  bosses:()=>Object.keys(U.prof().stats.bosses).filter(k=>U.prof().stats.bosses[k]>0),
+ winsHard:()=>U.prof().seen.winsHard||[], winsExtreme:()=>U.prof().seen.winsExtreme||[], winsInsane:()=>U.prof().seen.winsInsane||[],   // weapons that beat The Eight Ball at that difficulty or higher
  weaponWins:()=>Object.keys(U.prof().stats.weapons).filter(k=>(U.prof().stats.weapons[k].wins||0)>0),
 };
 
@@ -75,7 +76,7 @@ const FLAGS={
  untouchable:(e)=>e.won&&e.boss&&!e.S.ach.hurt,
  mirrorMatch:(e)=>e.won&&e.boss==='reflect'&&RAR[e.S.ach.reflRar]==='Legendary',
  emptySockets:(e)=>e.won&&e.boss==='nullb'&&e.run.augs.length>=e.run.slots&&!(e.run.active||[]).length,
- iaido:(e,v)=>e.won&&e.boss==='samurai'&&(e.S.count.staggers||0)>=v.times,
+ iaido:(e,v)=>e.won&&e.boss==='samurai'&&(e.S.count.slashHitsYou||0)<=v.times,   // 12-01: The Samurai can't be staggered any more
  pickpocket:(e,v)=>e.won&&e.boss==='thief'&&(e.S.count.stolen||0)>=v.weapons,
  noMerge:(e)=>e.won&&e.boss==='hydra'&&!(e.S.count.merges||0),
  unmagnetic:(e)=>e.won&&e.boss==='magnet'&&!e.S.talisman&&!(e.S.count.magnetLaunches||0),
@@ -95,6 +96,18 @@ const FLAGS={
  commoner:(e)=>e.finalWin&&achRun(e.run).common,
  cursedRiches:(e)=>e.finalWin&&(e.run.void||[]).includes('vgold'),
  minimalist:(e,v)=>e.finalWin&&e.run.augs.length<=v.augs,
+ // difficulty modifiers (run.mods, core.js section 7): beat The Eight Ball on a tier or with a modifier on
+ winHard:(e)=>e.finalWin&&diffIndex(e.run.mods)>=1,
+ winExtreme:(e)=>e.finalWin&&diffIndex(e.run.mods)>=2,
+ winInsane:(e)=>e.finalWin&&diffIndex(e.run.mods)>=3,
+ winSealed:(e)=>e.finalWin&&modOn(e.run,'sealed'),
+ winLeash:(e)=>e.finalWin&&modOn(e.run,'leash'),
+ winCursed:(e)=>e.finalWin&&modOn(e.run,'cursed'),
+ winFragile:(e)=>e.finalWin&&modOn(e.run,'fragile'),
+ frugal:(e,v)=>e.finalWin&&modOn(e.run,'leash')&&((e.run.modStats||{}).rerolls||0)<=v.rerolls,
+ cursedCrew:(e,v)=>e.finalWin&&e.run.augs.filter(a=>a.curse).length>=v.count,
+ noCracks:(e)=>e.finalWin&&modOn(e.run,'fragile')&&!((e.run.modStats||{}).cracks),
+ sealedSold:(e)=>e.shop&&((e.run.modStats||{}).sealedSold||0)>0,   // secret: sell a sealed buy before it ever fights
  oneTrick:(e)=>{if(!e.finalWin||e.run.augs.length<e.run.slots||!e.run.augs.length)return false;const tags=e.run.augs.map(a=>(AUG[a.id]&&AUG[a.id].tags)||[]);return tags[0].some(t=>tags.every(l=>l.includes(t)))},
  // fight lost
  burnout:(e)=>e.lost&&e.S.ach.deathBy==='furnace',
@@ -168,6 +181,7 @@ function achFightEnd(run,S,enc,won,finalWin){
  if(!run||run.admin)return;const R=achRun(run),boss=enc&&enc.boss||null,hpPct=S.player.maxhp>0?S.player.hp/S.player.maxhp*100:0;
  if(won){const ok=hpPct>=((DATA.achievements.list.clean_sweep||{}).check||{values:{}}).values.percent;R.sweep=run.stage===0?(ok?1:0):(ok&&R.sweep===run.stage?R.sweep+1:0);
   if(boss&&run.tier>RULES.run.tiersToWin)R.endlessBosses++;
+  if(finalWin){const k=diffIndex(run.mods),S_=U.prof().seen;[['winsHard',1],['winsExtreme',2],['winsInsane',3]].forEach(([key,min])=>{if(k>=min){const a=S_[key]||(S_[key]=[]);if(!a.includes(run.weapon))a.push(run.weapon)}})}   // difficulty: every weapon on Hard+, Extreme+, Insane
   if(boss==='eight'){const w=U.prof().seen.wonWith;for(const id of run.augs.map(a=>a.id).concat(run.void||[]))if(AUG[id]&&!w.includes(id))w.push(id)}}
  achMeasure(run,S);
  achFlags({run,S,enc,won,lost:!won,boss,finalWin:!!finalWin,hpPct,sweep:R.sweep});

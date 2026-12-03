@@ -70,6 +70,7 @@ function validateGameData(D){
   if('weaponName' in o){if(!isObj(o.weaponName))out.push(p+'.weaponName must be an object like { "fists": "..." }');else for(const w of keys(o.weaponName)){if(!(D.weapons&&isObj(D.weapons[w])))out.push(p+'.weaponName.'+w+' names a weapon that is not in "weapons"');if(!isStr(o.weaponName[w])||!o.weaponName[w])out.push(p+'.weaponName.'+w+' must be text in quotes')}}
   if('cap' in o){const c=o.cap;if(!isObj(c)||!Array.isArray(c.keys)||!c.keys.length||!isStr(c.text))out.push(p+'.cap must be like { "keys": ["max"], "text": " Max +{max}." }');
    else{for(const k of c.keys)if(!(isObj(o.values)&&isNum(o.values[k])))out.push(p+'.cap.keys names "'+k+'" but values has no number by that name');
+    if('textU' in c&&!isStr(c.textU))out.push(p+'.cap.textU must be text: what the card says instead of cap.text once Bolt Cutter cuts it');   // optional
     if('limit' in c){if(!isObj(c.limit))out.push(p+'.cap.limit must be an object like { "max": 6 }');else for(const k of keys(c.limit))if(!c.keys.includes(k)||!isNum(c.limit[k]))out.push(p+'.cap.limit.'+k+' must be a number for one of cap.keys')}   // optional: what a cut cap rises to
     const T=[o.text].concat(isObj(o.weaponText)?keys(o.weaponText).map(w=>o.weaponText[w]):[]);for(const t of T)if(isStr(t)&&!t.includes(c.text))out.push(p+'.cap.text '+show(c.text)+' must appear word for word in the card text ('+show(t)+'), so players see the cap')}}
   if(!rarNames.includes(o.rarity))out.push(p+'.rarity is '+show(o.rarity)+' but must be one of: '+rarNames.join(', '));
@@ -87,7 +88,7 @@ function validateGameData(D){
 
  // consumables (optional)
  if('consumables' in D){if(!isObj(D.consumables))out.push('"consumables" must be an object');else for(const k of keys(D.consumables)){const p='consumables.'+k,o=D.consumables[k];if(!isObj(o)){out.push(p+' must be an object');continue}
-  str(o,'name',p);str(o,'text',p);num(o,'cost',p);if('needs' in o&&o.needs!=='blade')out.push(p+'.needs can only be "blade"');if(!isObj(o.values))out.push(p+'.values must be an object in { }');else{for(const f of keys(o.values))num(o.values,f,p+'.values');holes(o.text,o.values,p+'.text')}}}
+  str(o,'name',p);str(o,'text',p);num(o,'cost',p);if('costGrowth' in o&&!(isNum(o.costGrowth)&&o.costGrowth>=1))out.push(p+'.costGrowth must be a number of 1 or more (each one bought multiplies the next price)');if('needs' in o&&o.needs!=='blade')out.push(p+'.needs can only be "blade"');if(!isObj(o.values))out.push(p+'.values must be an object in { }');else{for(const f of keys(o.values))num(o.values,f,p+'.values');holes(o.text,o.values,p+'.text')}}}
  if('consumables' in R){if(!isObj(R.consumables))out.push('rules.consumables must be an object');else for(const k of keys(R.consumables))num(R.consumables,k,'rules.consumables')}
  // trophies
  for(const k of keys(D.trophies)){const p='trophies.'+k,o=D.trophies[k];if(!isObj(o)){out.push(p+' must be an object');continue}if('weight' in o)num(o,'weight',p);
@@ -158,7 +159,7 @@ function validateGameData(D){
    const c=a.check,kinds=isObj(c)?['stat','best','collect','flag'].filter(k=>k in c):[];
    if(kinds.length!==1){out.push(p+'.check needs exactly one of: stat, best, collect, flag');continue}
    if(c.need!==undefined&&!(c.need==='all'&&c.collect)&&!(isNum(c.need)&&c.need>0))out.push(p+'.check.need must be a number above 0'+(c.collect?' or "all"':''));
-   if(c.collect){if(!['augs','void','augs+void','trophies','items','wonWith','bosses','weaponWins'].includes(c.collect))out.push(p+'.check.collect is '+show(c.collect)+', not something the game collects');
+   if(c.collect){if(!['augs','void','augs+void','trophies','items','wonWith','bosses','weaponWins','winsHard','winsExtreme','winsInsane'].includes(c.collect))out.push(p+'.check.collect is '+show(c.collect)+', not something the game collects');
     if(!['augments','void','allAugments','bosses','weapons','trophies','items'].includes(c.of))out.push(p+'.check.of is '+show(c.of)+', not a list in the data')}
    if(c.values!==undefined&&!isObj(c.values))out.push(p+'.check.values must be an object in { }')}}
  return out;

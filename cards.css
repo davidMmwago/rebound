@@ -237,3 +237,6 @@ html.pxui .aug.empty .ord{width:78px;height:78px;border:0;border-radius:0;backgr
 #shopview .acard[data-offer]{cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}   /* dragging a shop card must not select text */
 body.drag-active{user-select:none;-webkit-user-select:none}
 #shopview .acard[data-offer] .ac-art{touch-action:none}   /* on touch, drag a shop card by its art circle */
+/* Bolt Cutter chain (ui.js chainBadge): top right corner of the card frame (David, 12-01) on augments Bolt Cutter can cut; gone once cut. */
+.acard>.chain{position:absolute;right:34px;top:3px;z-index:2;image-rendering:pixelated;filter:drop-shadow(1px 1px 0 #000) drop-shadow(-1px 0 0 #000) drop-shadow(0 -1px 0 #000);pointer-events:auto}
+.acard>.chain .cd{fill:#6e340e}.acard>.chain .cm{fill:#d6801e}.acard>.chain .cl{fill:#faba34}.acard>.chain .ch{fill:#ffec8c}

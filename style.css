@@ -607,3 +607,64 @@ html.pxui .ach-toast{border-radius:0}
 .next .next-more{flex:none;white-space:nowrap}
 .next .next-more-body{display:flex;flex-direction:column;gap:9px;padding-top:2px}
 .card.next>.fold:not(.open){display:none}   /* folded: no empty gap where the hidden part sits */
+
+/* ---------- difficulty modifiers (Manage modifiers panel, difficulty tag, sealed and cursed cards, cracked sockets) ---------- */
+.balldot{display:inline-block;flex:none;width:15px;height:15px;vertical-align:-.15em;image-rendering:pixelated}
+.balldot.big{width:48px;height:48px;filter:drop-shadow(0 3px 0 var(--drop))}
+.difftag{display:inline-flex;align-items:center;gap:.4em;color:color-mix(in srgb,var(--dc) 70%,#f6f0e4)}
+.chips .difftag.chip{color:color-mix(in srgb,var(--dc) 45%,#f6f0e4)}
+.resume .difftag{font-size:.85em;margin-left:.4em}
+.diffcard h3 .diffname{display:inline-flex;align-items:center;gap:.4em;color:color-mix(in srgb,var(--dc) 55%,#f6f0e4)}
+.diffrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:space-between}
+.diffmods{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0;font-size:var(--bfs,13.333px)}
+.diffmods .modchip{border:2px solid color-mix(in srgb,var(--dc) 60%,var(--drop));border-radius:4px;padding:1px 7px;background:var(--panel2)}
+.diffmods .none{color:var(--dim)}
+.diffmods em{font-style:normal;color:var(--dim);margin-left:4px}
+.sheet.modsheet{width:min(100%,560px);max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px)}
+.modsheet h2{color:color-mix(in srgb,var(--dc) 55%,#f6f0e4)}
+.diffnow{display:flex;align-items:center;gap:14px;padding:6px 4px}
+.diffnow b{display:block;font-family:var(--display);font-size:var(--dpx,32.68px);line-height:1;color:color-mix(in srgb,var(--dc) 55%,#f6f0e4)}
+.diffnow span{color:var(--dim)}
+.difftrack{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.difftrack li{display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 2px;border:2px solid var(--line);border-radius:6px;opacity:.55;text-align:center}
+.difftrack li b{font-size:var(--bfs,13.333px)}
+.difftrack li small{color:var(--dim)}
+.difftrack li.past{opacity:.8}
+.difftrack li.now{opacity:1;border-color:color-mix(in srgb,var(--tc) 70%,#f6f0e4);background:color-mix(in srgb,var(--tc) 14%,transparent)}
+.modlist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.modrow{width:100%;display:grid;grid-template-columns:auto 1fr auto;grid-template-areas:"tog name pts" "tog txt txt";align-items:center;column-gap:10px;row-gap:2px;text-align:left;padding:8px 10px;font-weight:500}
+.modrow .mtog{grid-area:tog;width:36px;height:20px;border:3px solid var(--drop);background:var(--ink);position:relative;align-self:start;margin-top:2px;box-shadow:0 0 0 2px var(--line)}
+.modrow .mtog i{position:absolute;top:2px;left:2px;width:10px;height:10px;background:var(--dim)}
+.modrow.on .mtog{background:color-mix(in srgb,var(--dc) 70%,var(--ink));box-shadow:0 0 0 2px color-mix(in srgb,var(--dc) 60%,#f6f0e4)}
+.modrow.on b{color:color-mix(in srgb,var(--dc) 60%,#f6f0e4)}
+.modrow.on .mtog i{left:auto;right:2px;background:var(--chalk)}
+.modrow b{grid-area:name}
+.modrow em{grid-area:pts;font-style:normal;color:var(--gold)}
+.modrow .mtxt{grid-area:txt;color:var(--dim);font-size:calc(var(--bfs,13.333px)*.95);line-height:1.35}
+.modrow.on .mtxt{color:var(--chalk)}
+/* Cursed Stock: a red highlight; hover shows the curse */
+.acard.cursed .ac-frame{filter:drop-shadow(2px 0 0 #e0353b) drop-shadow(-2px 0 0 #e0353b) drop-shadow(0 2px 0 #e0353b) drop-shadow(0 -2px 0 #e0353b)}
+.acard.cursed:not(.framed){box-shadow:0 0 0 3px #e0353b}
+.framed.cursed.tilting .ac-frame{filter:drop-shadow(2px 0 0 #e0353b) drop-shadow(-2px 0 0 #e0353b) drop-shadow(0 2px 0 #e0353b) drop-shadow(0 -2px 0 #e0353b) drop-shadow(0 6px 0 var(--drop)) drop-shadow(0 12px 9px #00000070)}
+.acard.cursed .ac-body{text-shadow:0 0 6px #e0353b55}
+.acard.cursed .ac-name{color:#ff8a8a}
+.bag .bagged.cursed,.bagged.cursed{outline:2px solid #e0353b;outline-offset:-2px}
+/* Sealed Shop: face down */
+.acard.sealed .ac-art{display:grid;place-items:center}
+.acard.sealed .unk-q{width:46%;height:46%;display:block}
+.acard.sealed .unk-q .uq{fill:color-mix(in srgb,var(--rc,#d3d7e0) 80%,#fff)}
+.acard.sealed .ac-name{letter-spacing:.08em}
+.acard.sealed .ac-text{color:var(--dim)}
+/* Fragile Sockets: cracked socket and its repair button */
+.aug.cracked{position:relative}
+.aug.cracked .ac-art,.aug.cracked .ac-body,.aug.cracked .ac-frame{filter:grayscale(.85) brightness(.7);opacity:.65}
+.aug.cracked::after{content:"";position:absolute;left:4px;top:8px;width:100px;height:80px;pointer-events:none;z-index:3;image-rendering:pixelated;
+ background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 24' shape-rendering='crispEdges'%3E%3Cpath d='M18 0v3h2v3h-2v3h3v3h3v3h-2v3h3v3h2v3' fill='none' stroke='%2315101c' stroke-width='1.6'/%3E%3Cpath d='M21 9h4v-2h3v-2h3M24 15h-3v2h-3v2' fill='none' stroke='%2315101c' stroke-width='1.2'/%3E%3Cpath d='M40 24v-3h-2v-3h2v-3h3v-3h-2v-3h3v-3h2v-3' fill='none' stroke='%2315101c' stroke-width='1.4'/%3E%3C/svg%3E") center/100% 100% no-repeat}
+.aug.empty.cracked::after{left:6px;top:8px;width:84px}
+.aug.empty.cracked{color:#ff8a8a;gap:10px}
+.aug.empty.cracked::after{opacity:.8}
+.aug .crk{color:#ff8a8a}
+.repair{position:relative;z-index:4;display:inline-flex;align-items:center;gap:6px;margin-left:auto;margin-right:14px}
+.acard.aug.cracked .repair{position:absolute;right:42px;top:50%;transform:translateY(-50%)}
+.aug.cracked .repair{pointer-events:auto}
+.crackline{margin:0;color:#ff8a8a;text-align:center}

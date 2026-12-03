@@ -144,9 +144,9 @@ function savePrefs(){try{localStorage.setItem('ricochet-rogue',JSON.stringify({m
    Settings > Save code copies the whole record as text (RB1z.<deflated base64url>.<checksum>) and pastes one back.
    A new field: add it to blankProfile() and fixProfile() fills it in old saves. A change that cannot be filled in: raise SAVE_V and
    convert older saves at the top of fixProfile(). Sound, speed and lighting stay in the per-device prefs above, not in the save. */
-const SAVE_KEY='rebound-save',SAVE_V=1,SEEN=['augs','void','trophies','items','wonWith','shop','bought'];
+const SAVE_KEY='rebound-save',SAVE_V=1,SEEN=['augs','void','trophies','items','wonWith','shop','bought','winsHard','winsExtreme','winsInsane'];   // winsHard/Extreme/Insane: weapons that beat The Eight Ball on Hard or higher, Extreme or higher, Insane
 const STAT0={runsStarted:0,runsWon:0,deaths:0,fightsWon:0,bossesBeaten:0,eliteWins:0,kills:0,damage:0,bestHit:0,bestTier:0,goldEarned:0,goldSpent:0,augsSold:0};
-function blankProfile(){return{v:SAVE_V,created:Date.now(),saved:0,stats:Object.assign({},STAT0,{weapons:{},bosses:{}}),seen:{augs:[],void:[],trophies:[],items:[],wonWith:[],shop:[],bought:[]},unlocks:{},ach:{best:{},flags:{}},run:null}}
+function blankProfile(){return{v:SAVE_V,created:Date.now(),saved:0,stats:Object.assign({},STAT0,{weapons:{},bosses:{}}),seen:{augs:[],void:[],trophies:[],items:[],wonWith:[],shop:[],bought:[],winsHard:[],winsExtreme:[],winsInsane:[]},unlocks:{},ach:{best:{},flags:{}},mods:{},run:null}}   // mods: the difficulty modifiers picked for the next run
 /* Checks a parsed save and fills in anything missing. Returns null if it is not a Rebound save or is from a newer version. */
 function fixProfile(p){
  const isO=o=>o&&typeof o==='object'&&!Array.isArray(o),N=x=>typeof x==='number'&&isFinite(x)&&x>=0?x:0;
@@ -158,6 +158,7 @@ function fixProfile(p){
  if(isO(p.seen))for(const k of SEEN)if(Array.isArray(p.seen[k]))q.seen[k]=[...new Set(p.seen[k].filter(x=>typeof x==='string'))];
  if(isO(p.unlocks))for(const k in p.unlocks)if(N(p.unlocks[k]))q.unlocks[k]=p.unlocks[k];
  if(isO(p.ach)){for(const k of['best','flags'])if(isO(p.ach[k]))for(const m in p.ach[k])if(N(p.ach[k][m]))q.ach[k][m]=p.ach[k][m]}   // achievements: unknown ids are kept, broken values dropped
+ if(isO(p.mods))q.mods=cleanMods(p.mods);
  if(isO(p.run)&&isO(p.run.run)&&['prep','trophy','fight','victory'].includes(p.run.phase))q.run={phase:p.run.phase,at:N(p.run.at),run:p.run.run};
  return q;
 }
@@ -398,7 +399,7 @@ function previewFight(){
  const run=G.run,pk=G.peek!=null&&G.peek!==run.stage?G.peek:null;
  G.S=newFight(pk==null?run:Object.assign({},run,{stage:pk,enc:encAt(run,pk)}),{preview:true,rsrc:previewSeed(run)});clearFx();
 }
-function begin(weapon){G.run=newRun(weapon,(Math.random()*2147483647)|0);noteRunStart(G.run);audioOn();toPrep();saveRun(G.phase)}   // a new run replaces any saved one
+function begin(weapon){G.run=newRun(weapon,(Math.random()*2147483647)|0,PROF.mods);noteRunStart(G.run);audioOn();toPrep();saveRun(G.phase)}   // a new run replaces any saved one
 /* Continue the saved run: back to its shop, or straight into the fight it was starting (same seed, so the same fight). */
 function resumeRun(){
  const sv=savedRun();if(!sv){dropRun();render();return}
@@ -456,6 +457,10 @@ document.addEventListener('click',e=>{
   case'void-pick':ok=pickVoid(run,b.dataset.id);if(ok)refreshPreview();break;
   case'item-sell':ok=sellItem(run,i);break;
   case'reroll':ok=reroll(run);break;
+  case'repair':ok=repairSocket(run,i);if(ok)refreshPreview();break;   // Fragile Sockets
+  case'mods':openMods();return;
+  case'mods-close':closeMods();return;
+  case'mod-toggle':{const id=b.dataset.id;if(!MODS[id])return;const m=Object.assign({},PROF.mods);if(m[id])delete m[id];else m[id]=1;PROF.mods=cleanMods(m);saveProfile();audioOn();play('coin');renderMods();render();const nb=$(`#modpanel [data-id="${id}"]`);if(nb)nb.focus({preventScroll:true});return}
   case'lock':ok=toggleLock(run);break;
   case'sell':{if(performance.now()-G.sellAt<350)return;   // too soon after asking: a long press or a key repeat, not a decision
    const r=b.getBoundingClientRect(),kb=document.activeElement===b;ok=sellAug(run,i);disarmSell();if(ok){sellFx(r.left+r.width/2,r.top+r.height/2);if(kb&&run.augs.length)refocus='#aug'+Math.min(i,run.augs.length-1)}break}
@@ -490,6 +495,7 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('keydown',e=>{
  if(G.settingsOpen){if(e.key==='Escape'){e.preventDefault();closeSettings()}return}
+ if(G.modsOpen){if(e.key==='Escape'){e.preventDefault();closeMods()}return}   // the Modifiers panel
  if(G.achOpen){if(e.key==='Escape'){e.preventDefault();closeAch()}return}   // so does the Achievements panel   // the Settings panel takes the keys while open
  if(e.target.closest('input,textarea'))return;
  if(e.key==='Escape'&&G.cutting!=null){e.preventDefault();cancelCut();return}   // Bolt Cutter pick mode
@@ -514,23 +520,24 @@ function augRow(a,i,run,mode){
  let copy='';if(a.id==='mirror'){const nb=run.augs[i+1];copy=nb&&nb.id!=='mirror'&&AUG[nb.id]?t('mirrorCopying',{name:AUG[nb.id].name}):TX.mirrorNothing}
  const prep=mode==='prep',price=prep?sellValue(run,a.id):0,asking=prep&&G.sellArm===a;
  const cut=prep&&G.cutting!=null?(canCut(a)?' cuttable':' uncuttable'):'';
- return augCard({id:a.id,kind:'owned',i,tag:'li',unc:!!a.unc,cls:(off?' off':'')+(asking?' arming':'')+cut,
-  attrs:` id="aug${i}"`+(prep?` data-drag="${i}" tabindex="0" aria-keyshortcuts="Delete"`:''),
+ const crk=isCracked(run,i),ct=a.curse?tpl(TX.curseTip||'Curse: {text}',{text:terms(curseText(a.curse))}):'';   // Fragile Sockets, Cursed Stock
+ return augCard({id:a.id,kind:'owned',i,tag:'li',unc:!!a.unc,cls:(off?' off':'')+(crk?' cracked':'')+(a.curse?' cursed':'')+(asking?' arming':'')+cut,
+  attrs:` id="aug${i}"`+(prep?` data-drag="${i}" tabindex="0" aria-keyshortcuts="Delete"`:'')+(ct?` data-tip="${esc(ct)}"`:''),
   badge:`<span class="ord">${i+1}</span>`,
   lead:prep?`<span class="grip" data-tip="${esc(TX.dragHint||'Drag to reorder')}" aria-hidden="true"></span>`:'',
-  notes:[a.unc?`<span class="nocap">${TX.uncappedTag||'Uncapped'}</span>`:'',info,copy,off?TX.nullOff:'',warn?TX.nullWarn:''].filter(Boolean).map(s=>`<em>${s}</em>`).join(''),
-  tipExtra:prep?esc(tpl(TX.sellTip||'Sells for ${gold}',{gold:price})):'',
+  notes:[crk?`<span class="crk">${TX.crackedTag||'Cracked'}</span>`:'',a.unc?`<span class="nocap">${TX.uncappedTag||'Uncapped'}</span>`:'',info,copy,off?TX.nullOff:'',warn?TX.nullWarn:''].filter(Boolean).map(s=>`<em>${s}</em>`).join(''),
+  tipExtra:esc([ct,prep?tpl(TX.sellTip||'Sells for ${gold}',{gold:price}):''].filter(Boolean).join(' ')),
   foot:prep?`<span class="aug-a">
    <button data-act="up" data-i="${i}" ${i===0?'disabled':''} aria-label="Move ${d.name} up">▲</button>
    <button data-act="down" data-i="${i}" ${i===run.augs.length-1?'disabled':''} aria-label="Move ${d.name} down">▼</button></span>`
-   +(asking?`<button class="sellq" id="sellq" data-act="sell" data-i="${i}">${tpl(TX.sellConfirm||'Sell for ${gold}?',{gold:price})}</button>`:''):''});
+   +(asking?`<button class="sellq" id="sellq" data-act="sell" data-i="${i}">${tpl(TX.sellConfirm||'Sell for ${gold}?',{gold:price})}</button>`:'')+(crk?repairBtn(run,i):''):''});
 }
 function augList(run,mode){
  if(G.cutting!=null&&!(run.bag&&run.bag[G.cutting]&&run.bag[G.cutting].id==='cutter'))G.cutting=null;   // the Bolt Cutter left the bag
  let h=`<section class="card sockets${mode==='prep'&&G.cutting!=null?' cutting':''}"><h3>${TX.augmentsTitle} <span>${t('augmentsHint',{used:run.augs.length,slots:run.slots})}</span></h3>`
   +(mode==='prep'&&G.cutting!=null?`<p class="cut-note">${esc(TX.cutterPick||'Bolt Cutter: click a glowing augment to remove its cap. Right-click to cancel.')}</p>`:'')+`<ol class="augs">`;
  run.augs.forEach((a,i)=>h+=augRow(a,i,run,mode));
- for(let i=run.augs.length;i<run.slots;i++)h+=`<li class="aug empty"><span class="ord">${i+1}</span> ${TX.emptySocket}</li>`;
+ for(let i=run.augs.length;i<run.slots;i++)h+=isCracked(run,i)?`<li class="aug empty cracked"><span class="ord">${i+1}</span> ${TX.crackedEmpty||'Cracked'}${mode==='prep'?repairBtn(run,i):''}</li>`:`<li class="aug empty"><span class="ord">${i+1}</span> ${TX.emptySocket}</li>`;
  h+='</ol>';
  const tr=run.trophies.filter(id=>TROPHY[id]);
  const vo=(run.void||[]).filter(id=>AUG[id]);
@@ -557,7 +564,7 @@ function setupBallView(){
  const out=!armed?0:W.type==='bow'?24:W.type==='shield'?14:P.reach+(W.type==='hammer'?8:2);   // how far the weapon reaches past the ball
  const half=Math.max(r+out+10,r*2.2),w=Math.ceil(half*2/q)*q,x=AW*.2,y=AH/2;   // the window: a square around your start spot, on the pixel grid
  const ox=Math.round((x-w/2)/q)*q,oy=Math.round((y-w/2)/q)*q;
- const b={id:'yourball',team:0,player:true,kind:'player',x,y,vx:0,vy:0,r,hp:P.hp,maxhp:P.hp,spd:P.spd,armor:P.armor,col:TH.balls.player,alive:true,flash:0,ws:[]};
+ const b={id:'yourball',team:0,player:true,kind:'player',x,y,vx:0,vy:0,r,hp:P.hp,maxhp:P.hp,spd:P.spd,armor:P.armor,col:ballCol(G.run),alive:true,flash:0,ws:[]};
  if(armed)for(let i=0;i<P.blades;i++)b.ws.push(mkW(W.type,0,P.reach,P.spin,Object.assign({every:W.fireEvery},wOpt(W,i,P.blades,.5))));   // the same weapons the fight gives you
  const old=BV&&BV.c===c?BV:null;   // same canvas (a re-render that kept it): keep the weapons turning from where they were
  if(old&&old.b.ws.length===b.ws.length)b.ws.forEach((v,i)=>{v.ang=old.b.ws[i].ang});
@@ -605,7 +612,7 @@ function trackKeys(run){const s=new Set();for(const a of run.augs)for(const k of
 function statTips(run,S,V,live){
  const P=S.P,W=P.W,t=run.tune,R=S.ramp||{},pr=RULES.player,N=TX.statNames,X=NX(),L={},CT=TX.condTag||'conditional';
  const add=(k,name,txt,cond)=>(L[k]||(L[k]=[])).push(name+': '+txt+(cond?' ('+CT+')':''));
- const nm=k=>{const d=AUG[k]||TROPHY[k]||ITEM[k];return d?d.name:k};
+ const nm=k=>{if(curseKey(k))return curseKey(k);const d=AUG[k]||TROPHY[k]||ITEM[k];return d?d.name:k};
  const sg=(v,d)=>(v<0?'−':'+')+num(Math.abs(v))+(d||'');
  const pc=v=>sg(v*100,'%');
  const tune=(k,stat,txt)=>{const n=t[k]||0;if(n&&TUNE[k])add(stat,TUNE[k].name+(n>1?' ×'+n:''),txt(n*TUNE[k].amount))};
@@ -673,7 +680,7 @@ function nextCard(run,mode){
  h+=nextBosses(run);
  h+='</div></div>';   // end of the Show more part: items stay in view
  if(shop&&(run.bag||[]).length)h+=`<div class="bag"><b>${tpl(TX.bagTitle||'Items {n}/{max}',{n:run.bag.length,max:bagSize(run)})}</b> <span class="with">${TX.bagHint||'Switch on to use in the next fight.'}</span><div class="row">${run.bag.map((x,i)=>{
-  if(x.aug){const a=AUG[x.aug];if(!a)return'';const room=run.augs.length<run.slots;return `<button class="bagged ${RC(a.rar)}" data-act="item-use" data-i="${i}" ${room?'':'aria-disabled="true"'} data-tip="${esc(a.name+': '+a.desc+' '+tpl(TX.bagAugInBag||'Bagged: click to socket. Right-click: sell for ${gold}.',{gold:sellValue(run,x.aug)})+(room?'':' '+(TX.bagAugNoRoom||'No free socket')))}">${icon('augments',x.aug)}${a.name}</button>`}
+  if(x.aug){const a=AUG[x.aug];if(!a)return'';const room=run.augs.length<run.slots,cu=x.curse||(x.keep&&x.keep.curse);return `<button class="bagged ${RC(a.rar)}${cu?' cursed':''}" data-act="item-use" data-i="${i}" ${room?'':'aria-disabled="true"'} data-tip="${esc(a.name+': '+a.desc+' '+(cu?tpl(TX.curseTip||'Curse: {text}',{text:terms(curseText(cu))})+' ':'')+tpl(TX.bagAugInBag||'Bagged: click to socket. Right-click: sell for ${gold}.',{gold:sellValue(run,x.aug)})+(room?'':' '+(TX.bagAugNoRoom||'No free socket')))}">${icon('augments',x.aug)}${a.name}</button>`}
   if(x.id==='ticket'){const d=ITEM.ticket;return d?`<button class="ticket" data-act="item-use" data-i="${i}" ${run.shop&&run.shop.free?'disabled':''} data-tip="${esc(TX.ticketTip||d.desc)}">${icon('items','ticket')}${d.name}</button>`:''}
   const d=ITEM[x.id];return d?`<button data-act="item-use" data-i="${i}" aria-pressed="${x.id==='cutter'?G.cutting===i:!!x.use}" data-tip="${esc((TX.consumableTag||'Consumable')+': '+d.desc+(itemTip(run,x.id)?' '+itemTip(run,x.id):'')+' '+tpl(TX.itemSellTip||'Right-click: sell for ${gold}',{gold:Math.floor(d.cost/2)}))}">${icon('items',x.id)}${d.name}</button>`:''}).join('')}</div></div>`;
 if(shop)h+=pk!=null?`<button class="go back" data-act="peek" data-i="${run.stage}" data-primary>${TX.jumpToCurrent||'Jump to current'}</button>`:`<button class="go" data-act="fight" data-primary>${TX.fightButton}</button>`;
@@ -688,7 +695,10 @@ function shopCard(run){
   h+=`<p class="interest"><b class="hint" data-tip="${esc(t('shopInterestTip',{per:E.interestPerGold}))}">${TX.shopInterest}</b><span>${t('shopInterestMax',{cap:run.intCap})}</span><span class="next">${t('shopInterestNext',{now:int})}</span></p>`}
  h+=`<h4 class="shop-sub">${TX.shopAugments||'Augments'}</h4><div class="offers">`;   // reroll in the top right corner
  sh.offers.forEach((o,i)=>{const d=AUG[o.id];if(!d)return;const c=augCost(run,o.id);
-  h+=augCard({id:o.id,kind:'offer',i,tag:'div',cls:o.sold?' sold':'',attrs:o.sold?'':` data-offer="${i}"`,
+  const btn=`<button class="buy" data-act="buy" data-i="${i}" ${o.sold||full||run.gold<c?'disabled':''}>${o.sold?`<small>${TX.sold}</small>`:full?`<small>${TX.noSocket}</small>`:`<small>${TX.buy}</small><b>$${c}</b>`}</button>`;
+  if(o.sealed&&!o.sold){h+=sealedCard(d.rar,i,btn);return}   // Sealed Shop: face down until bought
+  const ct=o.curse?esc(tpl(TX.curseTip||'Curse: {text}',{text:terms(curseText(o.curse))})):'';
+  h+=augCard({id:o.id,kind:'offer',i,tag:'div',cls:(o.sold?' sold':'')+(o.curse?' cursed':''),attrs:(o.sold?'':` data-offer="${i}"`)+(ct?` data-tip="${ct}"`:''),tipExtra:ct,
    foot:`<button class="buy" data-act="buy" data-i="${i}" ${o.sold||full||run.gold<c?'disabled':''}>${o.sold?`<small>${TX.sold}</small>`:full?`<small>${TX.noSocket}</small>`:`<small>${TX.buy}</small><b>$${c}</b>`}</button>`})});   // drag the card onto the bag in the header to buy it into the item bag
  h+=`</div><h4 class="shop-sub">${TX.shopAccessories||'Accessories'}</h4><div class="tunes">`;
  sh.tunes.forEach((tu,i)=>{const d=TUNE[tu.k],c=tuneCost(run,tu.k);
@@ -721,8 +731,9 @@ function titlePanel(){
  let h=`<section class="card hero"><h1>${TX.heroHeadline}</h1>${TX.heroBody?`<p>${t('heroBody',{tiers:RULES.run.tiersToWin})}</p>`:''}
   ${G.best?`<p class="best">${t('bestRun',{tier:G.best})}</p>`:''}</section>`;
  {const sv=savedRun();if(sv){const r=sv.run,W=WEAPONS[r.weapon];   // the saved run: Continue, above the weapons (picking a weapon starts a new run instead)
-  h+=`<section class="card resume"><button class="go" data-act="resume" data-primary>${TX.continueRun}</button><div><b>${W.name}</b><span>${sv.phase==='victory'?TX.continueEndless:tpl(TX.ballBoxNote,{tier:r.tier,stage:stageName(r.stage)})}</span><small>${TX.continueNote}</small></div></section>`}}
+  h+=`<section class="card resume"><button class="go" data-act="resume" data-primary>${TX.continueRun}</button><div><b>${W.name}${modPoints(r.mods)?' '+diffTag(r.mods):''}</b><span>${sv.phase==='victory'?TX.continueEndless:tpl(TX.ballBoxNote,{tier:r.tier,stage:stageName(r.stage)})}</span><small>${TX.continueNote}</small></div></section>`}}
  if(G.assetErrors.length)h+=`<section class="card warn"><h3>Some files did not load</h3><p>The game is using its built-in look for these. Check the paths in game-data.json:</p><ul>${G.assetErrors.map(s=>`<li>${s}</li>`).join('')}</ul></section>`;
+ h+=modsCard();
  h+=`<section class="card"><h3>${TX.pickWeapon} <span>${TX.pickWeaponHint}</span></h3><div class="weapons">`;
  for(const k of Object.keys(WEAPONS)){const w=WEAPONS[k];
   h+=`<button class="weapon" data-act="weapon" data-w="${k}">${icon('weapons',k)}<b>${w.name}</b><span class="wstat">${TX.statNames.power} ${w.pow}${w.fist?'':' · '+terms(TX.statNames.spin,k)+' '+w.spin}${w.kb?' · '+(TX.statNames.knock||'Knockback')+' '+w.kb:''}${w.impact?' · '+(TX.statNames.impact||'Impact')+' '+w.impact:''}</span><span>${w.blurb}</span><span class="wramp">${TX.rampLabel}: ${w.ramp}</span></button>`}
@@ -749,7 +760,7 @@ function renderCtl(){
 }
 function renderChips(){
  const run=G.run;
- chips.innerHTML=run?`<span>${TX.chipTier} <b>${run.tier}</b></span><span>${stageName(run.stage)}</span><span class="gold">$<b id="goldchip">${run.gold}</b></span>`:`<span>${TX.chipDemo}</span>`;
+ chips.innerHTML=run?`${modPoints(run.mods)?diffTag(run.mods,true):''}<span>${TX.chipTier} <b>${run.tier}</b></span><span>${stageName(run.stage)}</span><span class="gold">$<b id="goldchip">${run.gold}</b></span>`:`<span>${TX.chipDemo}</span>`;
 }
 function renderOverlay(){
  const run=G.run;let h='';
@@ -757,7 +768,7 @@ function renderOverlay(){
   const p=G.pay,bn=G.lastBoss&&BOSS[G.lastBoss]?BOSS[G.lastBoss].name:'';
   h=`<div class="sheet"><div class="eyebrow">${G.phase==='victory'?TX.victoryEyebrow:G.wasBoss?TX.payBossBeaten:TX.payFightWon}</div>
    <h2>${G.phase==='victory'?t('victoryTitle',{boss:bn}):TX.payoutTitle}</h2>
-   <ul class="pay">${p.lines.map(l=>`<li><span>${l[0]}</span><b>+$${l[1]}</b></li>`).join('')}<li class="tot"><span>${TX.payoutTotal}</span><b>+$${p.total}</b></li></ul>`;
+   <ul class="pay">${p.lines.map(l=>`<li><span>${l[0]}</span><b>+$${l[1]}</b></li>`).join('')}<li class="tot"><span>${TX.payoutTotal}</span><b>+$${p.total}</b></li></ul>`+(p.crack!=null?`<p class="crackline">${esc(tpl(TX.payCracked||'Socket {n} cracked',{n:p.crack+1,percent:MODS.fragile.v.belowPercent}))}</p>`:'');
   h+=breakdown(G.S,run);
   if(G.phase==='victory')h+=runStats(run)+`<div class="row"><button class="go" data-act="endless" data-primary>${TX.keepGoing}</button><button data-act="title">${TX.newRun}</button></div>`;
   else h+=`<button class="go" data-act="continue" data-primary>${run.pending?TX.pickTrophyButton:TX.toShop}</button>`;
@@ -806,7 +817,7 @@ function breakdown(S,run){
    if(Math.abs(h.dm)>1e-9)parts.push((isX(id)?ph('×'+num(Math.exp(h.lr/h.n)),h.rMax>Math.exp(h.lr/h.n)*1.05?'×'+num(h.rMax):null,SN.mult)
     :ph(dv('mult',h.dm/h.n),h.dmMax>h.dm/h.n*1.05?dv('mult',h.dmMax):null,SN.mult))+' '+on)}
   const D=DS[id];if(D)for(const k in D){const q=D[k];if(q.peak<1e-6)continue;parts.push(q.tot<q.peak-1e-6?tpl(TX.statsUpTo||'up to {v} {stat}',{v:dv(k,q.peak),stat:dsName[k]||k}):tpl(TX.statsGained||'gained {v} {stat}',{v:dv(k,q.tot),stat:dsName[k]||k}))}
-  const d=AUG[id]||TROPHY[id]||ITEM[id];return parts.length?`<li><span>${d?d.name:id}</span><b class="st">${parts.join('<br>')}</b></li>`:''}).join('');   // what each source added to your stats this fight
+  const d=AUG[id]||TROPHY[id]||ITEM[id];return parts.length?`<li><span>${curseKey(id)||(d?d.name:id)}</span><b class="st">${parts.join('<br>')}</b></li>`:''}).join('');   // what each source added to your stats this fight
  const seen=new Set(keys.map(idOf).concat(Object.keys(LG),Object.keys(HS),Object.keys(DS))),rest=[...new Set(run.augs.map(a=>a.id))].filter(id=>AUG[id]&&!seen.has(id)).map(id=>AUG[id].name+(T[id]?' ('+tpl(TX.breakdownTriggered||'{n}×',{n:T[id]})+')':''));
  return`<details class="bd" id="bd"${G.bdOpen!==false?' open':''}><summary>${TX.breakdownTitle||'Damage breakdown'} <b>${fmt(total)}</b></summary>
   <h4>${TX.breakdownDealt||'Dealt by'}</h4><ul class="pay">${rows(dealt,false)}</ul>
@@ -859,6 +870,55 @@ function render(){
  renderChips();renderCtl();renderOverlay();syncMusic();fixTips();
 }
 
+/* ---------- difficulty modifiers (core.js section 7, data: modifiers) ----------
+   The title screen's Difficulty card opens the Modifiers panel (#modpanel): switch modifiers on and off; their points and the tier they reach
+   (with its ball colour) update as you go. The choice is saved in the profile (PROF.mods) and used by every new run until changed. */
+const modText=id=>tpl(MODS[id].text,MODS[id].v);
+const curseKey=k=>{if(typeof k!=='string'||!k.startsWith('curse:'))return'';const d=AUG[k.slice(6)];return(d?d.name:k.slice(6))+' ('+(TX.curseLabel||'curse')+')'};
+/* The difficulty ball, as pixel art (SVG squares, like UNK_ART): n x n pixels, outline, shadow, base, light and a highlight toward the top left.
+   A dark ball (Insane) gets a light outline so it reads on the dark panels. */
+const PXBALL={};
+function pxBall(col,n){const key=col+'/'+n;if(PXBALL[key])return PXBALL[key];
+ const h=v=>{v=String(v).replace('#','');return[0,2,4].map(i=>parseInt(v.substr(i,2),16)||0)},mx=(a,b,t)=>{const A=h(a),B=h(b);return'#'+A.map((v,i)=>Math.round(v+(B[i]-v)*t).toString(16).padStart(2,'0')).join('')};
+ const [r,g,b]=h(col),dk=(.299*r+.587*g+.114*b)/255<.25;
+ const P={o:dk?'#9a90a8':'#15101c',d:mx(col,dk?'#000000':'#140a1e',dk?.35:.38),b:col,l:mx(col,'#ffffff',dk?.22:.32),h:mx(col,'#ffffff',dk?.45:.72)};
+ const c=(n-1)/2,R=n/2;let q='';
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++){const dx=x-c,dy=y-c,d=Math.hypot(dx,dy);if(d>R-.25)continue;let k;
+  if(d>R-1.25)k='o';else{const ld=Math.hypot(dx+R*.38,dy+R*.38)/R,sh=(dx+dy)/R;k=ld<.2?'h':ld<.5?'l':sh>.7||d>R-2.1&&sh>.1?'d':'b'}
+  q+=`<rect x="${x}" y="${y}" width="1" height="1" fill="${P[k]}"/>`}
+ return PXBALL[key]=q}
+const ballDot=(col,big)=>{const n=big?16:10;return`<svg class="balldot${big?' big':''}" viewBox="0 0 ${n} ${n}" shape-rendering="crispEdges" aria-hidden="true">${pxBall(col,n)}</svg>`};
+function diffTag(mods,chip){const T=diffOf(mods),on=MOD_IDS.filter(id=>mods&&mods[id]);
+ const tip=tpl(TX.diffChipTip||'{tier}',{tier:T.name,points:modPoints(mods),mods:on.map(id=>MODS[id].name).join(', ')});
+ return `<span class="difftag${chip?' chip':''}" style="--dc:${T.ball}" data-tip="${esc(tip)}">${ballDot(T.ball)}${esc(T.name)}</span>`}
+function tierRange(i){const lo=DIFF[i].min,max=MOD_IDS.reduce((s,id)=>s+(MODS[id].points||0),0),hi=i<DIFF.length-1?DIFF[i+1].min-1:max;return lo===hi?String(lo):lo+'–'+hi}
+function modsCard(){const m=PROF.mods,T=diffOf(m),on=MOD_IDS.filter(id=>m[id]);
+ return `<section class="card diffcard" style="--dc:${T.ball}"><h3>${TX.modsCardTitle||'Difficulty'} <span class="diffname">${ballDot(T.ball)}${esc(T.name)}</span></h3>
+  <div class="diffrow"><p class="diffmods">${on.length?on.map(id=>`<span class="modchip" data-tip="${esc(modText(id))}">${esc(MODS[id].name)}</span>`).join(''):`<span class="none">${esc(TX.modsNone||'No modifiers')}</span>`}<em>${esc(tpl(TX.modsTotal||'{n} points',{n:modPoints(m)}))}</em></p>
+  <button class="modsbtn" data-act="mods" aria-haspopup="dialog">${esc(TX.modsButton||'Manage modifiers')}</button></div></section>`}
+function modsSetup(){if(!$('#modpanel')){const m=document.createElement('div');m.id='modpanel';m.className='modal';m.hidden=true;document.body.appendChild(m);
+ m.addEventListener('click',e=>{if(e.target===m)closeMods()})}}
+function openMods(){modsSetup();if(G.settingsOpen)closeSettings();G.modsOpen=true;renderMods();$('#modpanel').hidden=false;const c=$('#modpanel [data-act="mod-toggle"]');if(c)c.focus({preventScroll:true})}
+function closeMods(){G.modsOpen=false;const m=$('#modpanel');if(m)m.hidden=true;const b=$('[data-act="mods"]');if(b)b.focus({preventScroll:true})}
+function renderMods(){
+ const m=$('#modpanel');if(!m)return;const P=PROF.mods,k=diffIndex(P),T=DIFF[k],pts=modPoints(P);
+ m.innerHTML=`<div class="sheet modsheet" role="dialog" aria-modal="true" aria-labelledby="mods-title" style="--dc:${T.ball}"><div class="eyebrow">${esc(TX.modsEyebrow||'Difficulty')}</div><h2 id="mods-title">${esc(TX.modsTitle||'Modifiers')}</h2>
+  <div class="diffnow" aria-live="polite">${ballDot(T.ball,true)}<div><b>${esc(T.name)}</b><span>${esc(tpl(TX.modsTotal||'{n} points',{n:pts}))}</span></div></div>
+  <ol class="difftrack">${DIFF.map((d,i)=>`<li class="${i===k?'now':i<k?'past':''}" style="--tc:${d.ball}">${ballDot(d.ball)}<b>${esc(d.name)}</b><small>${esc(tpl(TX.modsPoints||'{n} pts',{n:tierRange(i)}))}</small></li>`).join('')}</ol>
+  <ul class="modlist">${MOD_IDS.map(id=>{const on=!!P[id];return `<li><button class="modrow${on?' on':''}" data-act="mod-toggle" data-id="${id}" role="switch" aria-checked="${on}"><span class="mtog" aria-hidden="true"><i></i></span><b>${esc(MODS[id].name)}</b><em>${esc(tpl(TX.modsPoints||'{n} pts',{n:MODS[id].points||0}))}</em><span class="mtxt">${esc(modText(id))}</span></button></li>`}).join('')}</ul>
+  <p class="set-note">${esc(TX.modsRunNote||'')}</p>
+  <div class="row end"><button class="go" data-act="mods-close">${esc(TX.modsDone||'Done')}</button></div></div>`;
+}
+function repairBtn(run,i){const c=repairCost(run);return `<button class="repair" data-act="repair" data-i="${i}" ${run.gold<c?'disabled':''} data-tip="${esc(tpl(TX.repairTip||'Repair for ${gold}',{gold:c}))}"><small>${esc(TX.repairButton||'Repair')}</small><b>$${c}</b></button>`}
+/* A sealed shop offer: the rarity's frame, a pixel question mark, the price. Dragging it onto the bag buys it too (data-offer). */
+function sealedCard(rar,i,btn){
+ const rn=RAR[rar],frame=(AS.images.cardFrames||{})[rn];
+ return `<div class="acard offer ${RC(rar)}${frame?' framed':''} sealed" data-tilt data-offer="${i}" data-tip="${esc(TX.sealedTip||'')}"${frame?` style="--card-frame:url('${esc(frame)}');${FRAME_VARS}"`:''}>
+  ${frame?'<span class="ac-frame" aria-hidden="true"></span>':''}<span class="ac-fx" aria-hidden="true"></span>
+  <div class="ac-art">${UNK_ART}</div>
+  <div class="ac-plate"><div class="ac-body"><div class="aug-h"><b class="ac-name">${esc(TX.sealedName||'Sealed')}</b></div><p class="ac-text">${esc(TX.sealedText||'???')}</p><div class="tags"><span class="tg">${rn} · ???</span></div></div>${btn}</div></div>`;
+}
+
 /* ---------- augment cards, hint bubbles and card tilt ---------- */
 /* THE ONE PLACE that builds an augment card. Shop offers and owned sockets both come from augCard(); the look is in cards.css.
    To restyle, edit cards.css. To change the layout, edit the markup here. These hooks must survive any redesign, because features attach to them:
@@ -884,7 +944,7 @@ function augCard(o){
  const d=AUG[o.id];if(!d)return'';
  const rn=RAR[d.rar],frame=(AS.images.cardFrames||{})[rn],owned=o.kind==='owned',x=o.tipExtra||'';
  return `<${o.tag} class="acard ${owned?'aug':'offer'} ${RC(d.rar)}${frame?' framed':''}${o.cls||''}" data-tilt${o.attrs||''}${frame?` style="--card-frame:url('${esc(frame)}');${FRAME_VARS}"`:''}>
-  ${frame?'<span class="ac-frame" aria-hidden="true"></span>':''}<span class="ac-fx" aria-hidden="true"></span>
+  ${frame?'<span class="ac-frame" aria-hidden="true"></span>':''}<span class="ac-fx" aria-hidden="true"></span>${chainBadge(d,o.unc)}
   <div class="ac-art"${x?` data-tip="${x}"`:''}>${icon('augments',o.id)||`<i class="ac-glyph" aria-hidden="true">${esc(d.name.charAt(0))}</i>`}${o.badge||''}</div>
   <div class="ac-plate">${o.lead||''}<div class="ac-body">
    <div class="aug-h"><b class="ac-name">${d.name}</b>${owned?`<span class="live" id="lv${o.i}"></span>`:''}</div>
@@ -892,6 +952,13 @@ function augCard(o){
    <div class="tags ac-clip"><span class="tg" data-tip="${esc(TX.tagTip||'')}">${rn} · ${d.tags.join(' · ')}</span>${o.notes||''}</div>
   </div>${o.foot||''}</div></${o.tag}>`;
 }
+/* Chain badge in the top right corner of the card frame for an augment Bolt Cutter can cut (its data has "cap"); gone once it is cut (o.unc).
+   Pixel art drawn here as SVG squares, like UNK_ART (tools/chain-art.py): gold circle links with the line links always on top (David, 12-02).
+   d outline, m mid gold, l light gold, h highlight. 0.85 CSS px per pixel (David, 12-03: smaller, so it clears the shop's Buy button). */
+const CHAIN_ROWS=['.....ddddddd........ddddddd.....','...ddhllllllmd....ddhllllllmd...','..dhldddddddmmd..dhldddddddmmd..','..dld.......dmd..dld.......dmd..','..dld.......dmd..dld.......dmd..','ddddddd...dddddddddddd...ddddddd','lhlllld...dhlllllhllld...dhlllll','ddddddd...dddddddddddd...ddddddd','..dld.......dmd..dld.......dmd..','..dld.......dmd..dld.......dmd..','..dlmdddddddmmd..dlmdddddddmmd..','...dmmmmmmmmmd....dmmmmmmmmmd...','.....ddddddd........ddddddd.....'];
+const chainBadge=(d,unc)=>{if(!d||!d.capKeys||unc)return'';const tip=TX.chainTip||'Bolt Cutter can remove its cap.';let r='';
+ CHAIN_ROWS.forEach((row,y)=>[...row].forEach((c,x)=>{if(c!=='.')r+=`<rect x="${x}" y="${y}" width="1" height="1" class="c${c}"/>`}));
+ return`<svg class="chain" viewBox="0 0 ${CHAIN_ROWS[0].length} ${CHAIN_ROWS.length}" width="${CHAIN_ROWS[0].length*.85}" height="${CHAIN_ROWS.length*.85}" shape-rendering="crispEdges" role="img" aria-label="${esc(tip)}"><title>${esc(tip)}</title>${r}</svg>`};
 /* The Unlocks tab's stand-in for an augment not found yet: the Common card, grayed, with a pixel question mark and ??? (no tilt, no hints). */
 const UNK_ART=(()=>{const g=['...oooooo...','..oqqqqqqo..','.oqqooooqqo.','.oqo....oqo.','..o....oqqo.','......oqqo..','.....oqqo...','.....oqo....','......o.....','.....ooo....','.....oqo....','.....ooo....'];
  let r='';g.forEach((row,y)=>[...row].forEach((c,x)=>{if(c!=='.')r+=`<rect x="${x}" y="${y}" width="1" height="1" class="${c==='q'?'uq':'uo'}"/>`}));
