@@ -525,7 +525,7 @@ function augRow(a,i,run,mode){
   attrs:` id="aug${i}"`+(prep?` data-drag="${i}" tabindex="0" aria-keyshortcuts="Delete"`:'')+(ct?` data-tip="${esc(ct)}"`:''),
   badge:`<span class="ord">${i+1}</span>`,
   lead:prep?`<span class="grip" data-tip="${esc(TX.dragHint||'Drag to reorder')}" aria-hidden="true"></span>`:'',
-  notes:[crk?`<span class="crk">${TX.crackedTag||'Cracked'}</span>`:'',a.unc?`<span class="nocap">${TX.uncappedTag||'Uncapped'}</span>`:'',info,copy,off?TX.nullOff:'',warn?TX.nullWarn:''].filter(Boolean).map(s=>`<em>${s}</em>`).join(''),
+  notes:[crk?`<span class="crk">${TX.crackedTag||'Cracked'}</span>`:'',a.unc?`<span class="nocap">${TX.uncappedTag||'Uncapped'}</span>`:'',info,copy,off?(G.S&&G.S.bossDef===BOSS.reflect&&G.S.echo&&G.S.echo.aug===a?tpl(TX.reflectOff||'Taken: {text}',{text:G.S.bossNote2||''}):G.S&&G.S.bossDef===BOSS.reflect?(TX.reflectBack||'Given back'):TX.nullOff):'',warn?TX.nullWarn:''].filter(Boolean).map(s=>`<em>${s}</em>`).join(''),
   tipExtra:esc([ct,prep?tpl(TX.sellTip||'Sells for ${gold}',{gold:price}):''].filter(Boolean).join(' ')),
   foot:prep?`<span class="aug-a">
    <button data-act="up" data-i="${i}" ${i===0?'disabled':''} aria-label="Move ${d.name} up">▲</button>
@@ -655,7 +655,7 @@ function statBlock(run){
  return `<section class="card" id="yourball"><h3>${TX.yourBall} <span>${W.name}${P.blades>1&&blade?' ×'+P.blades:''}</span></h3>
   <p class="ramp"><b class="hint" data-tip="${esc(tpl(TX.rampTip||'',{weapon:W.name,ramp:W.ramp}))}">${TX.rampLabel}</b> ${rich(W.ramp)}${P.rampX>1?' (×'+num(P.rampX)+')':''}. ${TX.rampResets}</p>
   <dl class="stats">${row(N.hp,P.hp,'','hp')}${row(N.power,num(V.pow),'','pow',V.powB)}${row(N.mult,'×'+num(V.mult),'','mult',V.multB)}${row(N.hit||'Hit',num(V.hit),'','hit',V.hitB)}${row(N.crit,Math.round(V.crit*100)+'%','','crit')}
-  ${row(N.speed,Math.round(P.spd),'spd','spd')}${blade?row(N.spin,num(P.spin),'spin','spin')+row(N.reach,Math.round(P.reach),'','reach')+row(X.blades||'Blades',P.blades,'blades','blades'):''}${volley?row(X.volley||'Volley',1+P.projExtra,'volley','volley'):''}${row(N.armor,num(P.armor),'armor','armor')}${row(N.regen,num(P.regen)+'/s','','regen')}${W.fist&&!(P.kb>0)?'':row(N.knock||'Knockback',Math.round(P.kb),'','kb')}${row(N.impact||'Impact',Math.round(P.impact),'','impact')}</dl>${tagTracker(run)}</section>`;
+  ${row(N.speed,Math.round(P.spd),'spd','spd')}${blade?row(N.spin,num(P.spin),'spin','spin')+row(N.reach,Math.round(P.reach),'','reach')+row(X.blades||'Blades',P.blades,'blades','blades'):''}${volley?row(X.volley||'Volley',1+P.projExtra,'volley','volley'):''}${row(N.armor,num(P.armor),'armor','armor')}${row(N.regen,num(P.regen)+'/s','','regen')}${W.fist&&!(P.kb>0)?'':row(N.knock||'Knockback',Math.round(P.kb),'','kb')}${row(N.impact||'Impact',Math.round(P.impact),'','impact')}${run.augs.some(x=>AUG[x.id]&&AUG[x.id].tags.includes('swarm'))||(run.void||[]).some(id=>AUG[id]&&AUG[id].tags.includes('swarm'))?`<div data-tip="${esc(tpl(TX.minisCapTip||'Most Minis alive at once: {cap}.',{cap:RULES.minis.safetyLimit||60}))}"><dt>${N.minis||'Minis'}</dt><dd><i class="cap">${tpl(TX.minisCap||'max {cap}',{cap:RULES.minis.safetyLimit||60})}</i></dd></div>`:''}</dl>${tagTracker(run)}</section>`;
 }
 /* The next-fight card. Its tracker shows the tier's three fights (two circles and a diamond). In the shop, the current fight and the ones still ahead are
    buttons: pressing one previews that fight here and in the warm-up (G.peek), and the Fight button becomes "Jump to current". */
@@ -746,7 +746,7 @@ function fightBall(run){
  return `<section class="card ballcard"><h3>${TX.yourBall} <span>${S.P.W.name}</span>
    <button class="fold-btn" data-act="stats" aria-expanded="${G.statsOpen}" aria-controls="livestats">${TX.statsToggle||'Stats'}<i></i></button></h3>
   <div class="hpbar"><i id="hpfill"></i><b id="hptxt"></b></div><p class="ramp" id="rampline"></p>
-  <div class="fold${G.statsOpen?' open':''}" id="livestats"><div><dl class="stats livegrid">${LIVE.filter(l=>!(S.P.W.fist&&(l[0]==='spin'||l[0]==='reach'))).map(l=>`<div id="ls-${l[0]}"><dt>${N[l[0]]||l[0]}</dt><dd><b>–</b>${caps[l[0]]?capTxt(run,caps[l[0]]):''}<span class="sd">${l[5]?'<em class="cb"></em>':''}<small></small></span></dd></div>`).join('')}</dl></div></div>
+  <div class="fold${G.statsOpen?' open':''}" id="livestats"><div><dl class="stats livegrid">${LIVE.filter(l=>!(S.P.W.fist&&(l[0]==='spin'||l[0]==='reach'))).map(l=>`<div id="ls-${l[0]}"${l[0]==='minis'?' hidden':''}><dt>${N[l[0]]||l[0]}</dt><dd><b>–</b>${caps[l[0]]?capTxt(run,caps[l[0]]):''}<span class="sd">${l[5]?'<em class="cb"></em>':''}<small></small></span></dd></div>`).join('')}</dl></div></div>
   ${tk.length?`<p class="tracker" id="evtrack"><b>${TX.eventsTitle||'This fight'}</b>${tk.map(k=>`<span data-ev="${k}">${(TX.eventNames||{})[k]||k} <em>0</em></span>`).join('')}</p>`:''}${tagTracker(run)}</section>`;
 }
 function fightPanel(run){return nextCard(run,'fight')+adminCard(run)+augList(run,'fight')}
@@ -1279,6 +1279,7 @@ const LIVE=[
  ['reach',S=>S.player.ws[0]?S.player.ws[0].len:0,v=>''+Math.round(v),v=>''+Math.round(v)],
  ['armor',S=>S.player.armor,num,num],
  ['regen',S=>S.P.regen,v=>num(v)+'/s',num],
+ ['minis',S=>{let n=0;for(const b of S.balls)if(b.alive&&b.mini)n++;return n},v=>Math.round(v)+'/'+(RULES.minis.safetyLimit||60),v=>''+Math.round(v)],   // Minis alive, out of the Mini limit (David, 2026-12-03)
 ];
 /* Updates the live stats. Each value shows its change since the fight began and ticks when it moves. */
 function liveStats(S){
@@ -1288,6 +1289,7 @@ function liveStats(S){
  if(tipsNow){const T=statTips(G.run,S,VW,true);LIVE.forEach(l=>{const el=document.getElementById('ls-'+l[0]),tip=T[l[4]||l[0]];if(!el)return;if(tip){if(el.getAttribute('data-tip')!==tip){el.setAttribute('data-tip',tip);if(tipOn===el)showTip(el)}}else el.removeAttribute('data-tip')})}
  LIVE.forEach((l,i)=>{const el=document.getElementById('ls-'+l[0]);if(!el)return;
   const v=l[1](S),txt=l[2](v),b=el.querySelector('b'),sm=el.querySelector('small');
+  if(l[0]==='minis'){if(v>0)el.dataset.seen='1';const h=!el.dataset.seen;if(el.hidden!==h)el.hidden=h}   // Minis: shown once you have some this fight
   if(b.textContent!==txt){b.textContent=txt;const d=v-B.v[i],dt=l[3](Math.abs(d));
    sm.textContent=Math.abs(d)>1e-6&&dt!=='0'&&dt!=='0%'?(d>0?'+':'−')+dt:'';sm.className=d>0?'up':d<0?'down':'';
    const prev=B.last[i];if(prev!=null&&Math.abs(v-prev)>1e-6&&!reduce){el.classList.remove('tick-up','tick-down');void el.offsetWidth;el.classList.add(v>prev?'tick-up':'tick-down')}}
@@ -1712,7 +1714,8 @@ function draw(dt){
  if(S.boss&&!S.preview){let hp=0;for(const b of S.balls)if(b.alive&&b.boss)hp+=b.hp;const q=clamp(hp/S.boss.maxhp,0,1);
   ctx.fillStyle=rgba(INK,.7);ctx.fillRect(60,8,AW-120,9);ctx.fillStyle=TH.page.mult;ctx.fillRect(61,9,(AW-122)*q,7);
   ctx.font='8px '+FONT_B;ctx.fillStyle=TH.page.chalk;ctx.textAlign='center';ctx.fillText(S.bossDef.name.toUpperCase(),AW/2,24);
-  if(S.bossNote){ctx.fillStyle=TH.page.gold;ctx.fillText(S.bossNote,AW/2,34)}}   // boss state: armor left, socket switched off, what it resists...
+  if(S.bossNote){ctx.fillStyle=TH.page.gold;ctx.fillText(S.bossNote,AW/2,34)}
+  if(S.bossNote2){ctx.font='7px '+FONT_B;ctx.fillStyle=TH.page.chalk;ctx.fillText(S.bossNote2,AW/2,44)}}   // The Reflection: what the augment it took does for it   // boss state: armor left, socket switched off, what it resists...
  if(S.overtime>1&&!S.done){ctx.font=10*DFS+'px '+FONT_D;ctx.fillStyle=TH.page.accent;ctx.textAlign='center';ctx.fillText(t('overtime',{mult:S.overtime.toFixed(1)}),AW/2,AH-12)}
  if(S.preview||S.demo){ctx.font='9px '+FONT_B;ctx.fillStyle=rgba(TH.page.chalk,.55);ctx.textAlign='center';ctx.fillText(S.preview?TX.warmup:TX.demo,AW/2,AH-10)}
 }

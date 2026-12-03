@@ -8,7 +8,7 @@
     "You can delete a whole augment, enemy or boss to remove it from the game. Adding a new enemy or boss works from this file alone. Adding a new augment or trophy also needs code.",
     "Keys that start with an underscore are notes for humans and are ignored by the game."
   ],
-  "version": 53, "build": "20261203084005",
+  "version": 55, "build": "20261203111000",
 
   "rules": {
     "_note": "Distances are in arena units (the arena is 'arena.size' units wide). Speeds are units per second. Spin is radians per second (6.28 is one full turn a second).",
@@ -18,7 +18,9 @@
     "player": { "baseHp": 100, "radius": 21, "critChancePercent": 5, "critMult": 2, "hpPerBossBeaten": 10, "endlessHpPerBoss": 20, "endlessHpStepPerTier": 10, "_hpNote": "Max HP for each boss beaten: hpPerBossBeaten for tiers 1 to tiersToWin; endless bosses give endlessHpPerBoss, plus endlessHpStepPerTier more for each endless tier after the first (20, 30, 40...).", "impact": 0 },
     "knockback": {
       "_note": "Max HP resists knockback, for enemies and your ball alike. Push x (1 + referenceHp/resistHp) / (1 + hp/resistHp): a ball at the reference HP is pushed normally, more HP is pushed less. Enemy HP is compared before tier scaling, so a Brute always resists more than a Grunt.",
-      "resistHp": 150, "enemyReferenceHp": 40, "playerReferenceHp": 100
+      "resistHp": 150, "enemyReferenceHp": 40, "playerReferenceHp": 100,
+      "_emptyHandsNote": "Hidden (David, 2026-12-03): while you hold Empty Hands (Bound Hands on Fists), every push you give a boss is emptyHandsBossPercent% as strong (100 = normal).",
+      "emptyHandsBossPercent": 180
     },
     "economy": {
       "payoutFight1": 4, "payoutFight2": 5, "payoutBoss": 8,
@@ -230,7 +232,7 @@
       "values": { "powerPercent": 100 } },
     "glass": { "name": "Glass Cannon", "rarity": "Uncommon", "tags": ["blade"],
       "text": "×{mult} Mult. Max HP cut to {hpPercent}%.",
-      "values": { "mult": 2, "hpPercent": 50 } },
+      "values": { "mult": 2.5, "hpPercent": 50 } },
 
     "coin": { "name": "Lucky Coin", "rarity": "Common", "tags": ["crit"],
       "text": "+{percent}% Crit.",
@@ -401,7 +403,7 @@
       "text": "+{count} projectiles per volley.",
       "values": { "count": 2 } },
 
-    "piggy": { "name": "Piggy Bank", "rarity": "Common", "tags": ["gold"],
+    "piggy": { "name": "Piggy Bank", "rarity": "Uncommon", "tags": ["gold"],
       "text": "+${gold} per fight.",
       "values": { "gold": 3 } },
     "plating": { "name": "Gold Plating", "rarity": "Uncommon", "tags": ["gold"],
@@ -434,8 +436,9 @@
       "text": "Weapon hits {reach}+ Reach away: ×{mult} Mult.",
       "weaponName": { "bow": "Long Shot" }, "weaponText": { "bow": "Arrows that fly {arrowRange}+ before hitting: ×{mult} Mult." },
       "values": { "reach": 35, "mult": 1.6, "arrowRange": 150 } },
-    "sweep": { "name": "Sweep", "rarity": "Rare", "tags": ["blade", "reach"], "needs": "melee",
-      "text": "Your blade hits every enemy it touches, not just the first.",
+    "sweep": { "name": "Sweep", "rarity": "Epic", "tags": ["blade", "reach"], "needs": "melee",
+      "text": "Your blade hits every enemy it touches, not just the first. You can no longer be parried.",
+      "_note": "Since 2026-12-03 (David): Epic (was Rare). When your blade crosses an enemy blade, the enemy blade is parried (turns back, parry cooldown, your On parry effects fire) but yours keeps turning.",
       "values": {} },
     "horizon": { "name": "Horizon", "rarity": "Epic", "tags": ["blade", "reach", "scale"], "needs": "blade",
       "text": "×Mult grows with Reach: +{mult} per {reachPer} above your weapon's.",
@@ -790,9 +793,11 @@
       "hp": 140, "radius": 36, "speed": 128, "bodyDamage": 7, "armor": 0, "color": "#2a9d8f", "weapons": [],
       "values": { "children": 2, "generations": 2, "childHpPercent": 50, "childSizePercent": 72, "childSpeedPercent": 125, "childBodyDamagePercent": 80, "mergeAfter": 4 } },
     "reflect": { "name": "The Reflection", "rule": "Copies your weapon and takes your top augment: +{perRarityPercent}% damage per rarity.",
-      "phase2": "Gives it back and takes your second augment. At 25%: your third.", "weak": ["Minis"], "resists": [],
+      "phase2": "Gives it back and takes your second augment. At 25%: takes your third.", "weak": ["Minis"], "resists": [],
       "hp": 300, "radius": 25, "speed": 190, "bodyDamage": 2, "armor": 2, "color": "#e0e1dd", "weapons": [],
-      "values": { "powerPercent": 82, "speedPercent": 102, "maxReach": 100, "maxSpin": 13, "fistBodyPercent": 80, "bowFireEvery": 1.3, "perRarityPercent": 16 } },
+      "values": { "powerPercent": 82, "speedPercent": 102, "maxReach": 100, "maxSpin": 13, "fistBodyPercent": 80, "bowFireEvery": 1.3, "perRarityPercent": 16 },
+      "_echoNote": "Since 2026-12-03 (David): the augment it takes works for it the way it works for you, with that augment's own numbers (code: ECHO in core.js). Your Power -> its Power at powerPercent%; it counts its Max HP as yours; HP-sized amounts move between the sides in proportion to its Max HP / yours; it has your ball's base Crit. perRarityPercent: it also deals that much more damage per rarity of the augment it holds (David, 2026-12-03: keep the bonus). It never takes Void augments (they have no socket). echo: the line shown for each augment ({values} of that augment); augments not listed show none.",
+      "echo": {"none": "No effect on it.", "rubber": "Its bounces: next hit +{power} Power. Stacks to {max}.", "pinball": "Its bounces: +{speedPercent}% Speed. Max +{maxPercent}%.", "echo": "Every {every} bounces: a Shock wave hits you.", "corner": "×{mult} Mult for {window}s after its bounces.", "battery": "Its bounces: +{mult} Mult this fight.", "hyper": "Its bounces count ×{count} (Fists' Ramp).", "momentum": "Its hits: +1 Power per {speedPer} Speed.", "whet": "+{power} Power.", "gyro": "+{percent}% Spin (Bow: Attack Speed).", "handle": "+{percent}% Reach (Bow: arrow speed).", "combo": "+{mult} Mult per quick hit in a row.", "twin": "+{blades} weapon (Fists: faster Ramp).", "centri": "+{power} Power per 1 Spin. Max +{max}.", "parry": "Its parries hit you for {powerPercent}% Power.", "glass": "×{mult} Mult. Its Max HP cut to {hpPercent}%.", "coin": "+{percent}% Crit.", "spindoc": "+{percent}% Crit per 1 Spin. Max +{max}%.", "eye": "+{bonus} Crit multiplier.", "exec": "Its Crits: ×{bossMult} on you, kill weak Minis.", "dice": "Every {every} hits: a guaranteed Crit.", "venom": "Its hits: +{stacks} Poison on you.", "miasma": "Its bounces: +{stacks} Poison on all your balls.", "match": "Its hits: +{stacks} Burn on you.", "kindling": "Takes it: +{stacks} Burn on all your balls.", "afterburner": "Its bounces: +{stacks} Burn on you.", "coil": "Every {every} hits: Shock chains to your balls.", "capacitor": "Charges on bounces; next hit Shocks you all.", "tesla": "Every {interval}s: Shocks you for {powerPercent}% Power.", "quake": "Every {every} bounces: Shocks and stuns you all.", "stoneheart": "+1 Armor per {hpPer} Max HP (yours).", "ironclad": "+{power} Power per Armor.", "iron": "+{armor} Armor.", "herd": "+{armor} Armor.", "lead": "+{sizePercent}% Size. +{armor} Armor.", "big": "+{hp} Max HP (scaled). +{sizePercent}% Size.", "spike": "Touching you: {hpPercent}% of your Max HP.", "thorn": "Reflects {percent}% of damage taken to you.", "jugg": "+1 Power per {hpPer} Max HP (yours).", "heavy": "+1 Power per {hpPer} Max HP (yours).", "fang": "Heals {percent}% of damage it deals.", "wind": "Once: survives a lethal hit at {hpPercent}% HP.", "bers": "Up to ×{maxMult} Mult at low HP.", "under": "×{mult} Mult while you outnumber it.", "lifeline": "Regenerates {regen} HP/s (scaled).", "skin": "After taking damage: immune for {seconds}s.", "mitosis": "Takes it: +{count} Swarmlings.", "brood": "Takes one of your balls down: +1 Swarmling.", "hive": "+{mult} Mult per Swarmling it made.", "hut": "A Hut that makes Swarmlings every {every}s.", "fission": "Splits in two: {hpPercent}% HP, {damagePercent}% damage each.", "sidearm": "Every {interval}s: shoots a pellet at you.", "rico": "Its arrows bounce {bounces} times.", "multi": "+{count} arrows per volley.", "hunter": "+{power} Power per ball of yours it downs.", "bumper": "Touching you: next hit +{power} Power.", "heavyswing": "+{percent}% Knockback. +{power} Power.", "pike": "Weapon hits: +1 Power per {reachPer} Reach.", "sweetspot": "Hits from {reach}+ Reach away: ×{mult} Mult.", "sweep": "Its blade hits all your balls and can't be parried.", "horizon": "×Mult grows with its Reach.", "frost": "Its hits: +{stacks} Chill on you.", "adrenaline": "Hit: +{percent}% Speed for {seconds}s.", "wallslam": "Knocks you into walls for {percent}% Power.", "chainrx": "Your balls colliding at speed hurt both.", "undertow": "Pulls your balls near it toward it.", "tagteam": "+{percent}% damage.", "specialist": "+{percent}% damage.", "breakshot": "Collisions: {percent}% Power per 100 Speed.", "velocity": "+1 Power per {speedPer} Speed.", "stasis": "Every {interval}s: Freezes you for {seconds}s.", "battering": "+{impact} Impact.", "followthrough": "Hits on you after a knock: +{mult} Mult.", "wrecking": "More Knockback and Impact per your Max HP.", "cradle": "Your knocked balls hurt the ones they hit.", "rack": "×{mult} Mult per collision with you.", "terminal": "×Mult grows with its Speed.", "colossus": "×Mult grows with your Max HP.", "ambi": "×{mult} Mult if you carry a bonus weapon.", "singularity": "×{mult} Mult per 10 bounces or hits.", "perpetual": "Its weapon Ramp ×{mult}.", "retrib": "Armor it blocks hurts you.", "cushion": "Spreads {percent}% of damage taken over {seconds}s.", "vhands": "No weapon. +{impact} Impact. Slams you into walls.", "vglut": "Max HP {hpPercent}%. Grows as it downs your balls.", "vpull": "Pulls your balls in. ×{mult} Mult.", "vbleed": "Loses {drain}% Max HP/s. +{mult} ×Mult per hit.", "vbrood": "Its hits deal nothing. +{count} strong Swarmling.", "vdice": "+{crit}% Crit. Every hit Crits or misses.", "vplate": "Armor ×2. Can't heal.", "vstar": "Can't hit you up close. Far hits ×{mult}.", "mass": "+{percent}% Crit per hit this fight.", "mirror": "Nothing below it to copy.", "uncapspd": "No effect: it has no caps.", "uncapspin": "No effect: it has no caps.", "uncapblades": "No effect: it has no caps.", "uncapvolley": "No effect: it has no caps.", "uncaparmor": "No effect: it has no caps."} },
     "magnet": { "name": "The Magnet", "rule": "Pulls your ball in, harder up close. High body damage.",
       "phase2": "Every {flipEvery}s: holds you in place and sucks in your projectiles and Minis, then launches you. Each bounce of the launch hurts, more for each one caught.", "weak": ["Impact", "Speed"], "resists": [],
       "_note": "Phase 2 hold move, every flipEvery s: your ball is held still (Talisman blocks it) while your flying projectiles (and any you fire meanwhile) and Minis fly to it at suckSpeed; each counts as caught within clumpRadius of your ball. Launch when nothing is left to catch (at least holdMinSeconds), or after holdSeconds if you had nothing, or at holdMaxSeconds at the latest: your ball flies away from it at launchSpeed for up to launchSeconds, and each of the first launchBounces wall bounces deals launchDamage (scaled by tier) +perCaughtPercent% per caught projectile or Mini. It pulls its allies in during the hold.",
@@ -938,7 +943,7 @@
     "augmentsTitle": "Augments", "augmentsHint": "{used}/{slots} · trigger top to bottom",
     "emptySocket": "Empty",
     "yourBall": "Your ball", "rampLabel": "Ramp", "rampResets": "Resets each fight.", "rampNothing": "none",
-    "statNames": { "hp": "Max HP", "power": "Power", "mult": "Mult", "hit": "Next hit", "crit": "Crit", "speed": "Speed", "spin": "Spin", "reach": "Reach", "armor": "Armor", "regen": "Regen", "knock": "Knockback", "impact": "Impact" },
+    "statNames": { "hp": "Max HP", "power": "Power", "mult": "Mult", "hit": "Next hit", "crit": "Crit", "speed": "Speed", "spin": "Spin", "reach": "Reach", "armor": "Armor", "regen": "Regen", "knock": "Knockback", "impact": "Impact", "minis": "Minis" }, "minisCap": "max {cap}", "minisCapTip": "Most Minis alive at once: {cap}. Past that, no new Minis are made.",
     "readoutPower": "Power", "readoutMult": "Mult", "readoutLast": "Last hit",
     "payoutTitle": "Payout", "payoutTotal": "Total",
     "payFightWon": "Fight won", "payMiniYou": "{name} (Mini-You ×{n})", "payBossBeaten": "Boss defeated", "payHpHigh": "HP above {percent}%", "payHpLow": "HP above {percent}%", "payJackpot": "Jackpot", "payInterest": "Interest",
@@ -949,7 +954,7 @@
     "keepGoing": "Endless mode", "newRun": "New run",
     "statFights": "Fights won", "statKills": "Kills", "statBestHit": "Biggest hit", "statWeapon": "Weapon",
     "warmup": "WARM-UP", "demo": "DEMO", "overtime": "OVERTIME: DAMAGE ×{mult}",
-    "nullOff": "Disabled by The Null", "nullWarn": "The Null disables this",
+    "nullOff": "Disabled by The Null", "reflectOff": "Taken by The Reflection: {text}", "reflectBack": "Given back", "nullWarn": "The Null disables this",
     "mirrorCopying": "Copying {name}", "mirrorNothing": "Nothing to copy",
     "pause": "Pause", "resume": "Resume", "soundOn": "Sound on", "soundOff": "Sound off",
     "currently": "Currently {value}", "held": "{n} held", "noBlade": "no blade", "chilled": "Chilled to {percent}%", "arrows": "arrows", "charge": "Charge", "ready": "Ready",
@@ -957,7 +962,7 @@
     "statsToggle": "Stats", "adminButton": "Admin",
     "restart": "Restart", "restartConfirm": "Restart run?", "restartHint": "Hold R to restart", "dragHint": "Drag to reorder",
     "sellConfirm": "Sell for ${gold}?", "sellTip": "Sells for ${gold}", "sellBinTip": "Drag an augment here to sell", "bagBinTip": "Bag an augment for later",
-    "ateText": "{by} ate {name}", "chainStreak": "Chain ×{n}", "miniYous": "Mini-Yous: {n}", "questProgress": "Quest: {n}/{need}", "questDone": "Quest complete", "questKept": "{name}: done", "armorLeft": "Armor {n}", "copying": "Copying {name}", "magnetPush": "Pushing", "magnetPull": "Pulling", "nullSocket": "Socket {n} off", "queenFrenzy": "Frenzy", "stormPairs": "Double strikes", "samuraiStagger": "Staggered", "samuraiDraw": "Drawing", "clockOpen": "Open {s}s", "clockSpin": "Winding {s}s", "thiefStole": "Stole {n} weapons", "thiefStoleOne": "Stole 1 weapon", "thiefOwn": "Nothing to steal", "talismanBlocked": "Talisman", "resisting": "Resists {type}", "payElite": "Elite defeated",
+    "ateText": "{by} ate {name}", "chainStreak": "Chain ×{n}", "miniYous": "Mini-Yous: {n}", "questProgress": "Quest: {n}/{need}", "questDone": "Quest complete", "questKept": "{name}: done", "armorLeft": "Armor {n}", "copying": "Took {name}", "reflectMirror": "Mirror Ball copies {name}: {text}", "reflectTakesTitle": "What it takes from you", "reflectSocket": "Socket {n}", "reflectAt": ["At the start", "At 50%", "At 25%"], "reflectEmpty": "Empty socket", "reflectPadlock": "Padlock: it takes nothing.", "magnetPush": "Pushing", "magnetPull": "Pulling", "nullSocket": "Socket {n} off", "queenFrenzy": "Frenzy", "stormPairs": "Double strikes", "samuraiStagger": "Staggered", "samuraiDraw": "Drawing", "clockOpen": "Open {s}s", "clockSpin": "Winding {s}s", "thiefStole": "Stole {n} weapons", "thiefStoleOne": "Stole 1 weapon", "thiefOwn": "Nothing to steal", "talismanBlocked": "Talisman", "resisting": "Resists {type}", "payElite": "Elite defeated",
     "damageTypes": { "hit": "Hits", "effect": "Effects", "poison": "Poison", "burn": "Burn", "siphon": "Siphon" },
     "eliteNames": { "armored": "Armored", "swift": "Swift", "vampiric": "Vampiric", "volatile": "Volatile", "warded": "Warded" },
     "eliteLine": "Elite: {mod} {name}", "bagTitle": "Items {n}/{max}", "bagAug": "Bag", "bagAugTip": "Buy into your bag instead of a socket (one bagged augment at a time). Click it in the bag to socket it.", "bagAugInBag": "Bagged: click to socket. Right-click: sell for ${gold}.", "bagAugNoRoom": "No free socket", "ticketTip": "Click: everything in this shop is free.", "shopFree": "Free!", "legendaryTitle": "Choose a legendary trophy", "legendaryTag": "Legendary", "magnetHold": "Held", "magnetCaught": "Held: {n} caught", "thiefStoleAug": "Stole {name}", "endlessSocket": "Endless: +{n} socket", "bagHint": "Single Use: click to activate at the start of the next fight.", "bagFull": "Bag full", "padlocked": "Padlocked", "lightFull": "Lighting: Full", "lightSimple": "Lighting: Simple", "lightAutoSimple": "Frames were slow, so lighting switched to Simple. Change it with the Lighting button.", "itemSellTip": "Right-click: sell for ${gold}", "phase2Label": "At 50%:", "weakTo": "Weak to", "resistsLabel": "Resists", "nextBosses": "Coming up", "tierShort": "T{tier}", "miniWord": "Minis", "active": "On", "nightMarket": "Night Market", "marketEyebrow": "Choose one. No rerolls.", "take": "Take", "voidTitle": "Void", "voidHint": "no socket · can't be sold", "crystalUse": "Click: open the Night Market now.", "full": "Full", "itemRampTip": "Your {weapon}: {ramp}.", "itemWeaponsTip": "Weapons: {now} → {then}.",
@@ -1219,7 +1224,7 @@
       "sellBin": { "_note": "The needle that augments are dragged onto to sell them. 256 x 256, transparent. 'armed' shows while an augment is held over it; leave it null to use 'idle' for both. The pixel needle is drawn by tools/ui-art.py.", "idle": "assets/ui/needle.png", "armed": null },
       "icons": {
         "_note": "Small pictures shown on cards. Add any augment, weapon, tune-up or trophy id, for example \"whet\": \"assets/icons/whet.png\".",
-        "augments": { "rubber": "assets/icons/augments/rubber.png", "mirror": "assets/icons/augments/mirror.png", "pinball": "assets/icons/augments/pinball.png", "glass": "assets/icons/augments/glass.png", "gyro": "assets/icons/augments/gyro.png", "corner": "assets/icons/augments/corner.png", "wind": "assets/icons/augments/wind.png", "battering": "assets/icons/augments/battering.png", "adrenaline": "assets/icons/augments/adrenaline.png", "resonator": "assets/icons/augments/resonator.png", "twin": "assets/icons/augments/twin.png", "hut": "assets/icons/augments/hut.png", "quake": "assets/icons/augments/quake.png", "piggy": "assets/icons/augments/piggy.png", "sidearm": "assets/icons/augments/sidearm.png", "wildfire": "assets/icons/augments/wildfire.png" },
+        "augments": { "rubber": "assets/icons/augments/rubber.png", "mirror": "assets/icons/augments/mirror.png", "pinball": "assets/icons/augments/pinball.png", "glass": "assets/icons/augments/glass.png", "gyro": "assets/icons/augments/gyro.png", "corner": "assets/icons/augments/corner.png", "wind": "assets/icons/augments/wind.png", "battering": "assets/icons/augments/battering.png", "adrenaline": "assets/icons/augments/adrenaline.png", "resonator": "assets/icons/augments/resonator.png", "twin": "assets/icons/augments/twin.png", "hut": "assets/icons/augments/hut.png", "quake": "assets/icons/augments/quake.png", "piggy": "assets/icons/augments/piggy.png", "sidearm": "assets/icons/augments/sidearm.png", "wildfire": "assets/icons/augments/wildfire.png", "mitosis": "assets/icons/augments/mitosis.png", "whet": "assets/icons/augments/whet.png", "match": "assets/icons/augments/match.png", "venom": "assets/icons/augments/venom.png", "bastion": "assets/icons/augments/bastion.png", "heavy": "assets/icons/augments/heavy.png", "under": "assets/icons/augments/under.png", "kindling": "assets/icons/augments/kindling.png" },
         "weapons": { "sword": "assets/weapons/icon-sword.png", "daggers": "assets/weapons/icon-daggers.png", "spear": "assets/weapons/icon-spear.png", "hammer": "assets/weapons/icon-hammer.png", "bow": "assets/weapons/icon-bow.png", "fists": "assets/weapons/icon-fists.png" },
         "tuneUps": {}, "trophies": {}
       }
