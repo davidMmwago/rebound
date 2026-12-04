@@ -132,8 +132,8 @@ function pixelFrames(){
  for(const k of Object.keys(DATA.tuneUps)){const c=k[0]!=='_'&&DATA.tuneUps[k]&&DATA.tuneUps[k].color;if(c){set('tu-'+k,{fill:mixHex(P.panel2,c,TH.tuneHue==null?.14:TH.tuneHue),pad:1});PXF['tu-'+k]=1}}   // a faint hue per stat (theme.tuneHue, default 0.14)
  pixelButtons();
 }
-function loadPrefs(){try{const p=JSON.parse(localStorage.getItem('ricochet-rogue')||'{}');G.muted=!!p.muted;G.speed=[1,2,4,8].includes(p.speed)?p.speed:1;G.best=p.best||0;G.admin=!!p.admin&&!(DATA.admin&&DATA.admin.showToggle===false);G.statsOpen=p.statsOpen!==false;G.forceMotion=!!p.forceMotion;G.bdOpen=p.bdOpen!==false;G.nextOpen=!!p.nextOpen;if(p.light==='simple'||p.light==='full'){G.lightChosen=true;lightMode=p.light}}catch(e){}setMotion()}
-function savePrefs(){try{localStorage.setItem('ricochet-rogue',JSON.stringify({muted:G.muted,speed:G.speed,best:G.best,admin:G.admin,statsOpen:G.statsOpen,forceMotion:!!G.forceMotion,bdOpen:G.bdOpen!==false,nextOpen:!!G.nextOpen,light:G.lightChosen?lightMode:undefined}))}catch(e){}}
+function loadPrefs(){try{const p=JSON.parse(localStorage.getItem('ricochet-rogue')||'{}');G.muted=!!p.muted;G.speed=[1,2,4,8].includes(p.speed)?p.speed:1;G.best=p.best||0;G.admin=!!p.admin&&!(DATA.admin&&DATA.admin.showToggle===false);G.statsOpen=p.statsOpen!==false;G.forceMotion=!!p.forceMotion;G.bdOpen=p.bdOpen!==false;G.nextOpen=!!p.nextOpen;G.pick=typeof p.pick==='string'?p.pick:null;if(p.light==='simple'||p.light==='full'){G.lightChosen=true;lightMode=p.light}}catch(e){}setMotion()}
+function savePrefs(){try{localStorage.setItem('ricochet-rogue',JSON.stringify({muted:G.muted,speed:G.speed,best:G.best,admin:G.admin,statsOpen:G.statsOpen,forceMotion:!!G.forceMotion,bdOpen:G.bdOpen!==false,nextOpen:!!G.nextOpen,pick:G.pick||undefined,light:G.lightChosen?lightMode:undefined}))}catch(e){}}
 /* ---------- Profile save ----------
    One versioned record in localStorage ('rebound-save'), written silently, never asked about. It holds:
      stats    lifetime numbers (admin runs never count), for the Settings page and for achievements later
@@ -401,7 +401,7 @@ function previewFight(){
  const run=G.run,pk=G.peek!=null&&G.peek!==run.stage?G.peek:null;
  G.S=newFight(pk==null?run:Object.assign({},run,{stage:pk,enc:encAt(run,pk)}),{preview:true,rsrc:previewSeed(run)});clearFx();
 }
-function begin(weapon){G.run=newRun(weapon,(Math.random()*2147483647)|0,PROF.mods);noteRunStart(G.run);audioOn();toPrep();saveRun(G.phase)}   // a new run replaces any saved one
+function begin(weapon){G.pick=weapon;savePrefs();G.run=newRun(weapon,(Math.random()*2147483647)|0,PROF.mods);noteRunStart(G.run);audioOn();toPrep();saveRun(G.phase)}   // a new run replaces any saved one
 /* Continue the saved run: back to its shop, or straight into the fight it was starting (same seed, so the same fight). */
 function resumeRun(){
  const sv=savedRun();if(!sv){dropRun();render();return}
@@ -424,7 +424,7 @@ function endFight(){
  else{G.phase='over';noteFightEnd(run,S,enc,false);achFightEnd(run,S,enc,false,false);PROF.run=null;saveProfile()}
  render();
 }
-function clearFx(){parts=[];floats=[];rings=[];zaps=[];cracks=[];trail=[];shake=0;G.hold=0;if(typeof shapeMem!=='undefined')shapeMem.clear();if(typeof Impact!=='undefined')Impact.stop()}
+function clearFx(){parts=[];floats=[];rings=[];zaps=[];cracks=[];trail=[];shake=0;G.hold=0;if(window.DmgFX)DmgFX.clear();if(typeof shapeMem!=='undefined')shapeMem.clear();if(typeof Impact!=='undefined')Impact.stop()}
 
 /* ---------- 4. click and key handling ---------- */
 /* Every button carries data-act. One listener handles them all. */
@@ -432,7 +432,10 @@ document.addEventListener('click',e=>{
  const b=e.target.closest('[data-act]');if(!b||b.disabled)return;
  const act=b.dataset.act,i=+b.dataset.i,run=G.run,gold0=run?run.gold:0;let ok=true,refocus=null;   // refocus: a selector to focus after the redraw, so keyboard users keep their place
  switch(act){
-  case'weapon':begin(b.dataset.w);return;
+  case'weapon':pickWeapon(b.dataset.w);return;   // picks the weapon for the preview on the left; Start run begins the run
+  case'start':begin(pickW());return;
+  case'rules':openRules();return;
+  case'rules-close':closeRules();return;
   case'resume':resumeRun();return;
   case'settings':openSettings();return;
   case'ach':openAch();return;
@@ -462,7 +465,7 @@ document.addEventListener('click',e=>{
   case'repair':ok=repairSocket(run,i);if(ok)refreshPreview();break;   // Fragile Sockets
   case'mods':openMods();return;
   case'mods-close':closeMods();return;
-  case'mod-toggle':{const id=b.dataset.id;if(!MODS[id])return;const m=Object.assign({},PROF.mods);if(m[id])delete m[id];else m[id]=1;PROF.mods=cleanMods(m);saveProfile();audioOn();play('coin');renderMods();render();const nb=$(`#modpanel [data-id="${id}"]`);if(nb)nb.focus({preventScroll:true});return}
+  case'mod-toggle':{const id=b.dataset.id;if(!MODS[id])return;const m=Object.assign({},PROF.mods);if(m[id])delete m[id];else m[id]=1;PROF.mods=cleanMods(m);saveProfile();audioOn();play('coin');renderMods();render();const nb=$(`#modpanel [data-id="${id}"]`)||$(`#left [data-act="mod-toggle"][data-id="${id}"]`);if(nb)nb.focus({preventScroll:true});return}
   case'lock':ok=toggleLock(run);break;
   case'sell':{if(performance.now()-G.sellAt<350)return;   // too soon after asking: a long press or a key repeat, not a decision
    const r=b.getBoundingClientRect(),kb=document.activeElement===b;ok=sellAug(run,i);disarmSell();if(ok){sellFx(r.left+r.width/2,r.top+r.height/2);if(kb&&run.augs.length)refocus='#aug'+Math.min(i,run.augs.length-1)}break}
@@ -474,8 +477,8 @@ document.addEventListener('click',e=>{
   case'title':dropRun();toTitle();return;   // New run after a win or a loss: the run is over
   case'speed':G.speed=+b.dataset.v;savePrefs();renderCtl();{const n=$('#adm-note');if(n)n.textContent=impactNote()}return;
   case'pause':G.paused=!G.paused;renderCtl();return;
-  case'light':lightMode=lightMode==='full'?'simple':'full';G.lightChosen=true;flashes=[];savePrefs();renderCtl();return;
-  case'mute':G.muted=!G.muted;if(!G.muted)audioOn();else syncMusic();savePrefs();renderCtl();return;
+  case'light':lightMode=lightMode==='full'?'simple':'full';G.lightChosen=true;flashes=[];savePrefs();renderCtl();if(G.settingsOpen){renderSettings();const f=$('#settings [data-act="light"]');if(f)f.focus({preventScroll:true})}return;
+  case'mute':G.muted=!G.muted;if(!G.muted)audioOn();else syncMusic();savePrefs();renderCtl();if(G.settingsOpen){renderSettings();const f=$('#settings [data-act="mute"]');if(f)f.focus({preventScroll:true})}return;
   case'stats':{G.statsOpen=!G.statsOpen;savePrefs();const f=$('#livestats');if(f)f.classList.toggle('open',G.statsOpen);b.setAttribute('aria-expanded',G.statsOpen);return}
   case'admin':if(DATA.admin&&DATA.admin.showToggle===false)return;G.admin=!G.admin;savePrefs();render();return;
   case'restart':if(!run)return;if(G.restartArmed){doRestart();return}
@@ -497,7 +500,8 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('keydown',e=>{
  if(G.settingsOpen){if(e.key==='Escape'){e.preventDefault();closeSettings()}return}
- if(G.modsOpen){if(e.key==='Escape'){e.preventDefault();closeMods()}return}   // the Modifiers panel
+ if(G.modsOpen){if(e.key==='Escape'){e.preventDefault();closeMods()}return}
+ if(G.rulesOpen){if(e.key==='Escape'){e.preventDefault();closeRules()}return}   // the Rules panel   // the Modifiers panel
  if(G.achOpen){if(e.key==='Escape'){e.preventDefault();closeAch()}return}   // so does the Achievements panel   // the Settings panel takes the keys while open
  if(e.target.closest('input,textarea'))return;
  if(e.key==='Escape'&&G.cutting!=null){e.preventDefault();cancelCut();return}   // Bolt Cutter pick mode
@@ -561,12 +565,12 @@ function ballBox(run){if(!run||!BETWEEN.has(G.phase))return'';const P=calcPlayer
  return `<section class="card ballbox"><div class="ballwin"><canvas id="ballcv" aria-hidden="true"></canvas>${n?`<i class="wcount" data-tip="${esc(tpl(TX.ballWeaponsTip||'{n} {weapons}',{n,weapons:n===1?(TX.weaponOne||'weapon'):(NX().blades||'Weapons').toLowerCase()}))}">×${n}</i>`:''}</div><div><small>${TX.yourBall}</small><b>${W.name}</b><span>${tpl(TX.ballBoxNote||'Tier {tier} · {stage}',{tier:run.tier,stage:stageName(run.stage)})}</span></div></section>`}
 let BV=null;   // the your-ball window: canvas, ball, the part of the arena it shows, its own eased light
 function setupBallView(){
- const c=$('#ballcv');if(!c||!G.run){BV=null;return}
- const P=calcPlayer(G.run,null),W=P.W,r=P.size,armed=!W.fist&&!!W.type,q=PXL||1;
+ const c=$('#ballcv'),run=G.run||(G.phase==='title'&&c?pickRun():null);if(!c||!run){BV=null;return}   // title screen: the weapon you picked
+ const P=calcPlayer(run,null),W=P.W,r=P.size,armed=!W.fist&&!!W.type,q=PXL||1;
  const out=!armed?0:W.type==='bow'?24:W.type==='shield'?14:P.reach+(W.type==='hammer'?8:2);   // how far the weapon reaches past the ball
  const half=Math.max(r+out+10,r*2.2),w=Math.ceil(half*2/q)*q,x=AW*.2,y=AH/2;   // the window: a square around your start spot, on the pixel grid
  const ox=Math.round((x-w/2)/q)*q,oy=Math.round((y-w/2)/q)*q;
- const b={id:'yourball',team:0,player:true,kind:'player',x,y,vx:0,vy:0,r,hp:P.hp,maxhp:P.hp,spd:P.spd,armor:P.armor,col:ballCol(G.run),alive:true,flash:0,ws:[]};
+ const b={id:'yourball',team:0,player:true,kind:'player',x,y,vx:0,vy:0,r,hp:P.hp,maxhp:P.hp,spd:P.spd,armor:P.armor,col:ballCol(run),alive:true,flash:0,ws:[]};
  if(armed)for(let i=0;i<P.blades;i++)b.ws.push(mkW(W.type,0,P.reach,P.spin,Object.assign({every:W.fireEvery},wOpt(W,i,P.blades,.5))));   // the same weapons the fight gives you
  const old=BV&&BV.c===c?BV:null;   // same canvas (a re-render that kept it): keep the weapons turning from where they were
  if(old&&old.b.ws.length===b.ws.length)b.ws.forEach((v,i)=>{v.ang=old.b.ws[i].ang});
@@ -727,18 +731,58 @@ function tuneText(k){
 }
 /* Each tune-up box takes a faint hue of its stat's colour (data "color"): the pixel frame drawn for it by pixelFrames(), or a tinted background without pixel panels. */
 function tuneStyle(k){const c=(DATA.tuneUps[k]||{}).color;return c?` style="--tu:${c}${PXF['tu-'+k]?';border-image-source:var(--pf-tu-'+k+')':''}"`:''}
-/* Title screen: the rules and glossary on the left, New run and the weapons on the right. */
-function titleLeft(){return `<section class="card how"><h3>${TX.howTitle}</h3><p>${rich(TX.howBody)}</p><dl class="gloss">${Object.keys(KDEF).filter(k=>k[0]!=='_').map(k=>`<div><dt${KW[k]?' style="color:'+KW[k]+'"':''}>${k}</dt><dd>${tpl(KDEF[k])}</dd></div>`).join('')}</dl></section>`}
+/* Title screen. Left: the weapon you picked (its one-sentence description, a window onto your ball holding it, its base stats and its Ramp), the
+   difficulty modifiers switched on and off right there, and Start run. Right: New run and the weapons (a click picks one, it does not start the run).
+   The rules and the glossary moved to the Rules panel (rulesHtml()), opened by the Rules button in the header between Pause and the achievements. */
+const pickW=()=>WEAPONS[G.pick]?G.pick:Object.keys(WEAPONS)[0];
+let PICKRUN=null;   // a throwaway new run of the picked weapon with the current modifiers, only for the preview window (setupBallView)
+function pickRun(){const w=pickW(),key=w+'|'+JSON.stringify(PROF.mods);if(!PICKRUN||PICKRUN.key!==key)PICKRUN={key,run:newRun(w,1,PROF.mods)};return PICKRUN.run}
+function pickStats(k){const w=WEAPONS[k],N=SN0,T=s=>terms(s,k),c=n=>KW[T(n)]?` style="color:${KW[T(n)]}"`:'',row=(n,v)=>`<div><dt${c(n)}>${esc(T(n))}</dt><dd>${v}</dd></div>`;
+ return row(N.power,w.pow)+(w.fist?'':row(N.spin,w.spin)+row(N.reach,w.reach))+row(N.speed,w.spd)+(w.kb?row(N.knock||'Knockback',w.kb):'')+(w.impact?row(N.impact||'Impact',w.impact):'')+(w.blades>1?row(NX().blades||'Weapons',w.blades):'')}
+/* A weapon card on the title screen: picture and name only, on the purple button (David, 12-04). Hovering plays the weapon's own move (style.css
+   "weapon cards: hover moves") and the card glows in the weapon's colour. The markup gives the CSS something to move:
+     .wi     the pose (turns the weapon)          .wj   the one-off action after the turn (spear poke, hammer slam)
+     .wd1/2  Twin Daggers, the picture split into its two daggers, so they can cross into an X
+     .wi-alt Bow, the loaded bow picture (assets.images.weaponHover, rules.feel.weaponHover.bowArrow picks undrawn or drawn)
+     .wi-shine a sweep of light for the weapons in rules.feel.weaponHover.shine, masked by assets.images.weaponHover.shine (only the metal: tools/shine-masks.py) */
+const WHOV=Object.assign({bowArrow:'undrawn',shine:['sword','fists']},RULES.feel.weaponHover||{});
+function weaponCard(k){const w=WEAPONS[k],src=((AS.images.icons||{}).weapons||{})[k],sel=k===pickW(),img=icon('weapons',k),H=AS.images.weaponHover||{};
+ const shine=src&&WHOV.shine.includes(k)?'<i class="wi-shine" aria-hidden="true"></i>':'';
+ const inner=k==='daggers'&&img?`<span class="wd wd1">${img}${shine}</span><span class="wd wd2">${img}${shine}</span>`:img+shine;   // each dagger carries its own shine, so it crosses with it
+ const alt=k==='bow'&&(H.bowLoaded||H.bowDrawn)?`<img class="icon wi-alt" src="${esc(WHOV.bowArrow==='drawn'?H.bowDrawn||H.bowLoaded:H.bowLoaded||H.bowDrawn)}" alt="">`:'';
+ return `<button class="weapon wcard${sel?' sel':''}" data-act="weapon" data-w="${k}" aria-pressed="${sel}"><span class="wi-box" aria-hidden="true"><span class="wi"${src?` style="--src:url('${esc(src)}');--shm:url('${esc((H.shine||{})[k]||src)}')"`:''}><span class="wj">${inner}${alt}</span></span></span><b class="wc-name">${w.name}</b></button>`}
+function titleLeft(){
+ const k=pickW(),w=WEAPONS[k],m=PROF.mods,T=diffOf(m),saved=!!savedRun(),go=cls=>`<button class="go start ${cls}" data-act="start"${saved||cls!=='start-bot'?'':' data-primary'}>${esc(TX.startRun||'Start run')}</button>`;
+ return `<section class="card pick" id="pickcard"><div class="pick-h"><h2>${w.name}</h2>${go('start-top')}</div><p class="pick-desc">${rich(terms(w.blurb,k))}</p>
+  <div class="pick-top"><div class="ballwin"><canvas id="ballcv" aria-hidden="true"></canvas>${w.blades>1?`<i class="wcount">×${w.blades}</i>`:''}</div><dl class="pickstats">${pickStats(k)}</dl></div>
+  <p class="ramp"><b class="hint" data-tip="${esc(tpl(TX.rampTip||'',{weapon:w.name,ramp:w.ramp}))}">${TX.rampLabel}</b> ${rich(terms(w.ramp,k))}. ${TX.rampResets}</p></section>
+ <section class="card diffcard pickdiff" style="--dc:${T.ball}"><h3>${TX.modsCardTitle||'Difficulty'} <span class="diffname">${ballDot(T.ball)}${esc(T.name)}</span><em>${esc(tpl(TX.modsTotal||'{n} points',{n:modPoints(m)}))}</em></h3>
+  <ul class="modlist">${MOD_IDS.map(id=>{const on=!!m[id];return `<li><button class="modrow${on?' on':''}" data-act="mod-toggle" data-id="${id}" role="switch" aria-checked="${on}"><span class="mtog" aria-hidden="true"><i></i></span><b>${esc(MODS[id].name)}</b><em>${esc(tpl(TX.modsPoints||'{n} pts',{n:MODS[id].points||0}))}</em><span class="mtxt">${esc(modText(id))}</span></button></li>`}).join('')}</ul></section>
+ ${go('start-bot')}`}
+/* Start run sits at the bottom of the left column; when the column is too short to show it without scrolling, it moves to the top right of the
+   weapon card instead (class "tight"). Checked after every title render and on resize. */
+function pickWeapon(k){if(!WEAPONS[k]||G.phase!=='title')return;G.pick=k;savePrefs();
+ const keep=left.scrollTop;left.innerHTML=titleLeft();left.scrollTop=keep;
+ for(const b of document.querySelectorAll('#side .weapon')){const on=b.dataset.w===k;b.classList.toggle('sel',on);b.setAttribute('aria-pressed',on)}
+ setupBallView();fitPick();fixTips();
+ if(!window.matchMedia('(min-width: 900px)').matches){const c=$('#pickcard');if(c)c.scrollIntoView({block:'start',behavior:reduce?'auto':'smooth'})}}   // phones: the preview sits under the weapons
+function fitPick(){if(G.phase!=='title')return;left.classList.remove('tight');if(left.scrollHeight>left.clientHeight+1)left.classList.add('tight')}
+/* The Rules panel: the rules line and the glossary that used to fill the title screen's left column. */
+function rulesHtml(){return `<p>${rich(TX.howBody)}</p><dl class="gloss">${Object.keys(KDEF).filter(k=>k[0]!=='_').map(k=>`<div><dt${KW[k]?' style="color:'+KW[k]+'"':''}>${k}</dt><dd>${tpl(KDEF[k])}</dd></div>`).join('')}</dl>`}
+function openRules(){let m=$('#rulespanel');if(!m){m=document.createElement('div');m.id='rulespanel';m.className='modal';m.hidden=true;document.body.appendChild(m);m.addEventListener('click',e=>{if(e.target===m)closeRules()})}
+ if(G.settingsOpen)closeSettings();if(G.modsOpen)closeMods();G.rulesOpen=true;G.rulesPaused=G.phase==='fight'&&!G.paused;if(G.rulesPaused){G.paused=true;renderCtl()}
+ m.innerHTML=`<div class="sheet rulessheet" role="dialog" aria-modal="true" aria-labelledby="rules-title"><h2 id="rules-title">${esc(TX.howTitle||'Rules')}</h2><div class="rules-body">${rulesHtml()}</div><div class="row end"><button class="go" data-act="rules-close">${esc(TX.modsDone||'Done')}</button></div></div>`;
+ m.hidden=false;fixTips();const c=m.querySelector('[data-act="rules-close"]');if(c)c.focus({preventScroll:true})}
+function closeRules(){G.rulesOpen=false;const m=$('#rulespanel');if(m)m.hidden=true;if(G.rulesPaused){G.rulesPaused=false;G.paused=false;renderCtl()}const b=$('[data-act="rules"]');if(b)b.focus({preventScroll:true})}
 function titlePanel(){
  let h=`<section class="card hero"><h1>${TX.heroHeadline}</h1>${TX.heroBody?`<p>${t('heroBody',{tiers:RULES.run.tiersToWin})}</p>`:''}
   ${G.best?`<p class="best">${t('bestRun',{tier:G.best})}</p>`:''}</section>`;
- {const sv=savedRun();if(sv){const r=sv.run,W=WEAPONS[r.weapon];   // the saved run: Continue, above the weapons (picking a weapon starts a new run instead)
+ {const sv=savedRun();if(sv){const r=sv.run,W=WEAPONS[r.weapon];   // the saved run: Continue, above the weapons (Start run on the left starts a new run instead)
   h+=`<section class="card resume"><button class="go" data-act="resume" data-primary>${TX.continueRun}</button><div><b>${W.name}${modPoints(r.mods)?' '+diffTag(r.mods):''}</b><span>${sv.phase==='victory'?TX.continueEndless:tpl(TX.ballBoxNote,{tier:r.tier,stage:stageName(r.stage)})}</span><small>${TX.continueNote}</small></div></section>`}}
  if(G.assetErrors.length)h+=`<section class="card warn"><h3>Some files did not load</h3><p>The game is using its built-in look for these. Check the paths in game-data.json:</p><ul>${G.assetErrors.map(s=>`<li>${s}</li>`).join('')}</ul></section>`;
- h+=modsCard();
- h+=`<section class="card"><h3>${TX.pickWeapon} <span>${TX.pickWeaponHint}</span></h3><div class="weapons">`;
+ h+=`<section class="card weaponsbox"><h3>${TX.pickWeapon} <span>${TX.pickWeaponHint}</span></h3><div class="weapons">`;
  for(const k of Object.keys(WEAPONS)){const w=WEAPONS[k];
-  h+=`<button class="weapon" data-act="weapon" data-w="${k}" data-tilt="icon">${icon('weapons',k)}<b>${w.name}</b><span class="wstat">${TX.statNames.power} ${w.pow}${w.fist?'':' · '+terms(TX.statNames.spin,k)+' '+w.spin}${w.kb?' · '+(TX.statNames.knock||'Knockback')+' '+w.kb:''}${w.impact?' · '+(TX.statNames.impact||'Impact')+' '+w.impact:''}</span><span>${w.blurb}</span><span class="wramp">${TX.rampLabel}: ${w.ramp}</span></button>`}
+  h+=weaponCard(k)}
  h+=`</div></section>`;
  return h;
 }
@@ -755,8 +799,8 @@ function fightPanel(run){return nextCard(run,'fight')+adminCard(run)+augList(run
 function renderCtl(){
  $('#speed').innerHTML=[1,2,4,8].map(v=>`<button data-act="speed" data-v="${v}" aria-pressed="${G.speed===v}">${v}×</button>`).join('');
  $('#pause').textContent=G.paused?TX.resume:TX.pause;$('#pause').setAttribute('aria-pressed',G.paused);
- $('#mute').textContent=G.muted?TX.soundOff:TX.soundOn;
- {const lb=$('#light');if(lb){lb.textContent=lightMode==='full'?(TX.lightFull||'Lighting: Full'):(TX.lightSimple||'Lighting: Simple');lb.setAttribute('aria-pressed',lightMode==='full')}}$('#mute').setAttribute('aria-pressed',!G.muted);
+ {const rb2=$('#rules-btn');if(rb2)rb2.textContent=TX.rulesButton||'Rules'} {const mb=$('#mute');if(mb){mb.textContent=G.muted?TX.soundOff:TX.soundOn;mb.setAttribute('aria-pressed',!G.muted)}}
+ {const lb=$('#light');if(lb){lb.textContent=lightMode==='full'?(TX.lightFull||'Lighting: Full'):(TX.lightSimple||'Lighting: Simple');lb.setAttribute('aria-pressed',lightMode==='full')}}
  const rb=$('#restart');if(rb){rb.hidden=!G.run;rb.classList.toggle('armed',!!G.restartArmed);rb.setAttribute('data-tip',TX.restartHint||'Hold R to restart');$('#restart-label').textContent=G.restartArmed?(TX.restartConfirm||'Restart run?'):(TX.restart||'Restart')}
  const ab=$('#admin');if(ab){ab.hidden=!!(DATA.admin&&DATA.admin.showToggle===false);ab.textContent=TX.adminButton||'Admin';ab.setAttribute('aria-pressed',G.admin)}
 }
@@ -868,13 +912,14 @@ function render(){
  /* Shop phase: the shop and the warm-up share the arena box, switched with the tabs above it (G.view); the shop comes first. */
  const prep=ph==='prep';viewtabs.hidden=!prep;shopview.innerHTML=prep?shopCard(run):'';shopview.hidden=!prep||G.view==='arena';
  if(prep)viewtabs.innerHTML=[['shop',TX.viewShop||'Shop'],['arena',TX.viewArena||'Warm-up']].map(([v,l])=>`<button data-act="view" data-v="${v}" aria-pressed="${(G.view==='arena'?'arena':'shop')===v}">${l}</button>`).join('');
- side.scrollTop=keep;left.scrollTop=keepL;shopview.scrollTop=keepV;fit();setupBallView();fitStats(left);
+ side.scrollTop=keep;left.scrollTop=keepL;shopview.scrollTop=keepV;fit();setupBallView();fitStats(left);if(ph==='title')fitPick();else left.classList.remove('tight');
  renderChips();renderCtl();renderOverlay();syncMusic();fixTips();
 }
 
 /* ---------- difficulty modifiers (core.js section 7, data: modifiers) ----------
-   The title screen's Difficulty card opens the Modifiers panel (#modpanel): switch modifiers on and off; their points and the tier they reach
-   (with its ball colour) update as you go. The choice is saved in the profile (PROF.mods) and used by every new run until changed. */
+   The title screen's left column switches modifiers on and off in place (titleLeft); their points and the tier they reach (with its ball colour)
+   update as you go. The choice is saved in the profile (PROF.mods) and used by every new run until changed. The Modifiers panel (#modpanel,
+   modsCard) is no longer shown on the title screen since 4 Dec 2026; its code is kept. */
 const modText=id=>tpl(MODS[id].text,MODS[id].v);
 const curseKey=k=>{if(typeof k!=='string'||!k.startsWith('curse:'))return'';const d=AUG[k.slice(6)];return(d?d.name:k.slice(6))+' ('+(TX.curseLabel||'curse')+')'};
 /* The difficulty ball, as pixel art (SVG squares, like UNK_ART): n x n pixels, outline, shadow, base, light and a highlight toward the top left.
@@ -1062,6 +1107,7 @@ function renderSettings(){
  const m=$('#settings');if(!m)return;const keepIn=$('#set-in')?$('#set-in').value:'',s=PROF.stats,sv=savedRun();
  const cell=(k,v)=>`<div><dt>${k}</dt><dd>${v}</dd></div>`,when=PROF.saved?new Date(PROF.saved).toLocaleString():'';
  let h=`<div class="sheet settings" role="dialog" aria-modal="true" aria-labelledby="set-title"><div class="eyebrow">${TX.settingsEyebrow}</div><h2 id="set-title">${TX.settingsTitle}</h2>
+  <h4 class="set-sub">${TX.settingsOptionsTitle||'Sound and lighting'}</h4><div class="row set-opts"><button data-act="mute" aria-pressed="${!G.muted}">${G.muted?TX.soundOff:TX.soundOn}</button><button data-act="light" aria-pressed="${lightMode==='full'}">${lightMode==='full'?(TX.lightFull||'Lighting: Full'):(TX.lightSimple||'Lighting: Simple')}</button></div>
   <h4 class="set-sub">${TX.lifetimeTitle}</h4><dl class="stats">${cell(TX.lifeRuns,fmt(s.runsStarted))+cell(TX.lifeWins,fmt(s.runsWon))+cell(TX.lifeBest,s.bestTier?t('lifeBestTier',{tier:s.bestTier}):'–')+cell(TX.lifeBosses,fmt(s.bossesBeaten))+cell(TX.statKills,fmt(s.kills))+cell(TX.statBestHit,fmt(s.bestHit))}</dl>
   ${when?`<p class="set-note">${t('saveLast',{when})}</p>`:''}
   <h4 class="set-sub">${TX.saveCodeTitle}</h4><p>${TX.saveCodeBody}</p>
@@ -1366,6 +1412,8 @@ document.addEventListener('change',e=>{
 /* The canvas is drawn in arena units (0..AW); one transform scales it to the screen. */
 const DT=TH.damageText,TXT={weapon:DT.hit,proj:DT.hit,body:DT.hit,mini:DT.mini,aoe:DT.area,crit:DT.crit,poison:DT.poison,burn:DT.burn,shock:DT.shock,hurt:DT.hurt,heal:DT.heal,siphon:DT.siphon||DT.heal};
 const INK=TH.arena.outline;
+/* Damage-number and crit effects (dmgfx.js, preview 4 Dec 2026): it gets the drawing helpers it needs from here. */
+if(window.DmgFX)DmgFX.init({AW,AH,get PXL(){return PXL},INK,DT,TXT,DFS,FONT_D,FONT_B,chalk:TH.page.chalk,fmt,S:()=>G.S,reduce:()=>reduce,shake:v=>{shake=Math.min(RULES.feel.maxShake+3,Math.max(shake,v))}});
 /* Turns the events the simulation queued this frame into particles, floating numbers and sounds. */
 function drain(S){
  for(const e of S.fx){
@@ -1388,7 +1436,7 @@ function drain(S){
  for(const f of S.texts){
   if(f.v<.5)continue;
   const big=f.kind==='crit';
-  floats.push({x:f.x+(Math.random()-.5)*14,y:f.y-2,s:(f.kind==='heal'?'+':'')+fmt(f.v)+(big?'!':''),c:TXT[f.kind]||DT.hit,l:.7,m:.7,z:big?15:f.kind==='poison'||f.kind==='burn'||f.kind==='siphon'?8.5:11});
+  if(!(window.DmgFX&&DmgFX.take(S,f)))floats.push({x:f.x+(Math.random()-.5)*14,y:f.y-2,s:(f.kind==='heal'?'+':'')+fmt(f.v)+(big?'!':''),c:TXT[f.kind]||DT.hit,l:.7,m:.7,z:big?15:f.kind==='poison'||f.kind==='burn'||f.kind==='siphon'?8.5:11});
   if(f.kind==='hurt'&&!reduce)shake=Math.min(RULES.feel.maxShake,shake+RULES.feel.shakePerHitTaken);
  }
  S.texts.length=0;if(floats.length>70)floats.splice(0,floats.length-70);
@@ -1715,6 +1763,7 @@ function draw(dt){
   if(PXL){const n=p.r>2.6?2:1;ctx.fillStyle=p.c;ctx.fillRect(pxSnap(p.x),pxSnap(p.y),n*PXL,n*PXL)}else{ctx.fillStyle=p.c;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,TAU);ctx.fill()}ctx.globalAlpha=1}   // pixel squares, 1 or 2 pixels
  ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';
  for(let i=floats.length-1;i>=0;i--){const f=floats[i];f.l-=dt;if(f.l<=0){floats.splice(i,1);continue}if(!f.still)f.y-=26*dt;const q=f.l/f.m;ctx.globalAlpha=Math.min(1,q*2.2);ctx.font=f.body?f.z+'px '+FONT_B:f.z*DFS+'px '+FONT_D;ctx.lineWidth=2.6;ctx.strokeStyle=INK;ctx.strokeText(f.s,clampX(f.x),f.y);ctx.fillStyle=f.c;ctx.fillText(f.s,clampX(f.x),f.y);ctx.globalAlpha=1}
+ if(window.DmgFX)DmgFX.draw(ctx,dt,S);   // damage numbers, crit sparks and the crit combo (dmgfx.js)
  ctx.setTransform(k,0,0,k,0,0);
  if(S.boss&&!S.preview){let hp=0;for(const b of S.balls)if(b.alive&&b.boss)hp+=b.hp;const q=clamp(hp/S.boss.maxhp,0,1);
   ctx.fillStyle=rgba(INK,.7);ctx.fillRect(60,8,AW-120,9);ctx.fillStyle=TH.page.mult;ctx.fillRect(61,9,(AW-122)*q,7);
@@ -1774,7 +1823,7 @@ function fit(){
  const px=Math.round(arena.clientWidth*Math.min(2,window.devicePixelRatio||1));
  if(px>0&&cv.width!==px){cv.width=px;cv.height=px}
 }
-window.addEventListener('resize',fit);
+window.addEventListener('resize',()=>{fit();fitPick()});
 /* Clicking your own ball in the arena opens or closes the live stats during a fight, and brings the Your ball card into view in the shop. */
 function onBall(e){
  const S=G.S,p=S&&S.player;if(!p||!p.alive||G.phase==='title'||S.demo)return false;

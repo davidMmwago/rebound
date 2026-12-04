@@ -17,7 +17,8 @@ A roguelike about a bouncing ball. Your ball ricochets around the arena on its o
 
 | Key or action | What it does |
 | --- | --- |
-| Space or Enter | Start the fight |
+| Click a weapon | See its stats and choose difficulty modifiers, then press Start run |
+| Space or Enter | Start the run on the weapon screen, or the fight in the shop |
 | 1, 2, 3, 4 | Game speed 1×, 2×, 4×, 8× |
 | P | Pause |
 | Hold R | Restart the run |

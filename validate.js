@@ -72,7 +72,9 @@ function validateGameData(D){
    else{for(const k of c.keys)if(!(isObj(o.values)&&isNum(o.values[k])))out.push(p+'.cap.keys names "'+k+'" but values has no number by that name');
     if('textU' in c&&!isStr(c.textU))out.push(p+'.cap.textU must be text: what the card says instead of cap.text once Bolt Cutter cuts it');   // optional
     if('limit' in c){if(!isObj(c.limit))out.push(p+'.cap.limit must be an object like { "max": 6 }');else for(const k of keys(c.limit))if(!c.keys.includes(k)||!isNum(c.limit[k]))out.push(p+'.cap.limit.'+k+' must be a number for one of cap.keys')}   // optional: what a cut cap rises to
-    const T=[o.text].concat(isObj(o.weaponText)?keys(o.weaponText).map(w=>o.weaponText[w]):[]);for(const t of T)if(isStr(t)&&!t.includes(c.text))out.push(p+'.cap.text '+show(c.text)+' must appear word for word in the card text ('+show(t)+'), so players see the cap')}}
+    if('weaponText' in c&&!isObj(c.weaponText))out.push(p+'.cap.weaponText must be an object like { "bow": " Max +{bowMax}." }');   // optional: the cap's wording on that weapon's card
+    const cw=w=>isObj(c.weaponText)&&isStr(c.weaponText[w])?c.weaponText[w]:c.text;
+    const T=[[o.text,c.text]].concat(isObj(o.weaponText)?keys(o.weaponText).map(w=>[o.weaponText[w],cw(w)]):[]);for(const [t,ct] of T)if(isStr(t)&&!t.includes(ct))out.push(p+'.cap.text '+show(ct)+' must appear word for word in the card text ('+show(t)+'), so players see the cap')}}
   if(!rarNames.includes(o.rarity))out.push(p+'.rarity is '+show(o.rarity)+' but must be one of: '+rarNames.join(', '));
   if(!Array.isArray(o.tags))out.push(p+'.tags must be a list in [ ]');if('needs' in o&&o.needs!=='blade'&&o.needs!=='melee')out.push(p+'.needs can only be "blade" or "melee"');
   if(!isObj(o.values))out.push(p+'.values must be an object in { } (use {} if it has no numbers)');else{for(const f of keys(o.values))num(o.values,f,p+'.values');holes(o.text,o.values,p+'.text')}}

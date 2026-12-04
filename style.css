@@ -670,3 +670,112 @@ html.pxui .ach-toast{border-radius:0}
 .acard.aug.cracked .repair{position:absolute;right:42px;top:50%;transform:translateY(-50%)}
 .aug.cracked .repair{pointer-events:auto}
 .crackline{margin:0;color:#ff8a8a;text-align:center}
+
+/* ---------- Title screen: the picked weapon on the left (preview, base stats, Ramp), difficulty modifiers, Start run; the Rules panel ---------- */
+.weapon.sel{outline:3px solid var(--gold);outline-offset:1px}
+.weapon.sel b{text-shadow:0 2px 0 var(--drop)}
+.rulesbtn{font-size:var(--bfs,13.333px)}
+.sheet.rulessheet{width:min(100%,640px);max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px)}
+.rules-body{overflow-y:auto;min-height:0;display:flex;flex-direction:column;gap:10px;padding-right:4px}
+.rules-body>p{color:var(--chalk)}
+.rulessheet .gloss{grid-template-columns:auto 1fr;gap:6px 12px}
+.rulessheet .gloss div{display:contents}
+.card.pick{gap:8px}
+.pick-h{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.pick-h h2{font-size:var(--dpx,32.68px);line-height:1.05;color:var(--gold);min-width:0}
+.pick-desc{color:var(--chalk);margin:0}
+.pick-top{display:flex;gap:12px;align-items:stretch}
+.pick-top .ballwin{display:block;position:relative;flex:none;width:136px;height:136px;border:2px solid var(--ink,#140a1e);border-radius:8px;overflow:hidden;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08),0 2px 0 rgba(0,0,0,.35)}
+.pick-top .ballwin canvas{display:block;width:100%;height:100%;image-rendering:pixelated}
+.pick-top .wcount{position:absolute;right:3px;bottom:3px;font-style:normal;font-family:var(--display);font-size:15px;line-height:1;padding:2px 5px 1px;border-radius:5px;background:rgba(10,6,16,.78);color:var(--gold)}
+.pickstats{flex:1;min-width:0;margin:0;display:flex;flex-direction:column;justify-content:center;gap:3px}
+.pickstats div{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:2px 8px;background:var(--ink);border-radius:6px}
+.pickstats dt{font-size:var(--bfs,13.333px);color:var(--dim);min-width:0;line-height:1.15}
+.card.pick{container-type:inline-size}
+@container (max-width:270px){.pick-top{gap:8px}.pick-top .ballwin{width:108px;height:108px}.pickstats div{padding:2px 5px;gap:4px}.pickstats dd{font-size:calc(var(--bfs,13.333px)*1.2)}}
+.pickstats dd{margin:0;font-size:calc(var(--bfs,13.333px)*1.5);line-height:1.15;font-variant-numeric:tabular-nums;color:var(--chalk)}
+.card.pick .ramp{margin:0}
+.pickdiff h3{align-items:center}
+.pickdiff h3 em{margin-left:auto;font-family:var(--body);font-style:normal;font-size:var(--bfs,13.333px);color:var(--dim)}
+.pickdiff .modlist{gap:5px}
+.pickdiff .modrow{padding:5px 8px;column-gap:8px}
+.pickdiff .modrow .mtog{width:30px;height:18px}
+.pickdiff .modrow .mtog i{width:8px;height:8px}
+.pickdiff .modrow .mtxt{font-size:calc(var(--bfs,13.333px)*.9);line-height:1.3}
+.go.start{width:100%;flex:none}
+.go.start-top{display:none;width:auto;font-size:calc(var(--dpx,32.68px)*.6);padding:3px 10px;white-space:nowrap}
+#left.tight .go.start-top{display:inline-block}
+#left.tight .go.start-bot{display:none}
+html.pxui .pickstats div,html.pxui .pick-top .ballwin{border-radius:0}
+
+/* ---------- Weapon cards (title screen): picture and name on the purple button. Hover: the card glows in the weapon's colour (--wc) and
+   the weapon does its move (David, 12-04). .wi is the pose, .wj the one-off action after it, .wd1/.wd2 the two daggers, .wi-alt the
+   loaded bow, .wi-shine a sweep of light masked to the picture. Off with reduced motion (the pose still shows, without movement). ---------- */
+#side .card.weaponsbox{flex:1 0 auto}
+.weaponsbox .weapons{flex:1;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(118px,1fr);gap:10px}
+.wcard{--wc:#8fb4ff;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:4px;min-width:0;container-type:inline-size;transition:box-shadow .2s ease}
+.wcard[data-w="sword"]{--wc:#8fb4ff}
+.wcard[data-w="daggers"]{--wc:#4fe0c2}
+.wcard[data-w="spear"]{--wc:#9be36a}
+.wcard[data-w="hammer"]{--wc:#ff9d4d}
+.wcard[data-w="bow"]{--wc:#e8b062}
+.wcard[data-w="fists"]{--wc:#ff6b7d}
+.wi-box{flex:1;width:100%;min-height:64px;display:grid;place-items:center}
+.wi{position:relative;display:block;transition:transform .3s cubic-bezier(.3,1.45,.5,1)}
+.wj{position:relative;display:block}
+.wcard .icon{display:block;margin:0;max-width:none;align-self:auto;transition:opacity .15s ease .12s}
+@container (min-width:150px){.wcard .wi{zoom:1.3333}.wcard[data-w="spear"] .wi{zoom:1}}
+@container (max-width:165px){.wcard[data-w="spear"] .wi{zoom:.6667}}
+.wcard .wc-name{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:var(--display);font-weight:400;font-size:min(calc(var(--dpx,32.68px)*.8),13cqi);line-height:1.05;color:var(--gold);padding-bottom:2px}
+#side .wcard.sel{outline:3px solid var(--gold);outline-offset:1px}
+#side .wcard:is(:hover,:focus-visible){z-index:2;box-shadow:0 0 0 3px color-mix(in srgb,var(--wc) 80%,transparent),0 0 24px 6px color-mix(in srgb,var(--wc) 45%,transparent),inset 0 0 30px color-mix(in srgb,var(--wc) 30%,transparent)}
+/* Sword: turns 50 degrees clockwise and shines */
+#side .wcard[data-w="sword"]:is(:hover,:focus-visible) .wi{transform:rotate(50deg)}
+/* Fists: a slight tilt and the shine */
+#side .wcard[data-w="fists"]:is(:hover,:focus-visible) .wi{transform:rotate(-9deg) scale(1.04)}
+/* Twin Daggers: the two daggers slide together and cross into an X (split along the picture's art row 8) */
+.wd{display:block;transition:transform .3s cubic-bezier(.3,1.45,.5,1)}
+.wd2{position:absolute;left:0;top:0}
+.wd1{clip-path:polygon(0 0,81px 0,81px 24px,30px 24px,30px 27px,0 27px);transform-origin:34px 13px}
+.wd2{clip-path:polygon(0 27px,30px 27px,30px 24px,81px 24px,81px 51px,0 51px);transform-origin:47px 35px}
+#side .wcard[data-w="daggers"]:is(:hover,:focus-visible) .wd1{transform:translate(7px,12px) rotate(-40deg)}
+#side .wcard[data-w="daggers"]:is(:hover,:focus-visible) .wd2{transform:translate(-6px,-10px) rotate(40deg)}
+/* Spear: straight up, then one poke */
+#side .wcard[data-w="spear"]:is(:hover,:focus-visible) .wi{transform:rotate(-90deg) scale(.82)}
+#side .wcard[data-w="spear"]:is(:hover,:focus-visible) .wj{animation:wPoke .42s ease-out .3s both}
+@keyframes wPoke{0%{transform:none}35%{transform:translateX(-6px)}60%{transform:translateX(16px)}100%{transform:none}}
+/* Hammer: straight down, then one slam (the card jolts when it lands) */
+#side .wcard[data-w="hammer"]:is(:hover,:focus-visible) .wi{transform:rotate(90deg)}
+#side .wcard[data-w="hammer"]:is(:hover,:focus-visible) .wj{animation:wSlam .5s .28s both}
+#side .wcard[data-w="hammer"]:is(:hover,:focus-visible){animation:wJolt .24s .56s}
+@keyframes wSlam{0%{transform:none;animation-timing-function:ease-out}42%{transform:translateX(-13px);animation-timing-function:cubic-bezier(.6,0,1,1)}56%{transform:translateX(9px)}70%{transform:translateX(5px)}84%{transform:translateX(7px)}100%{transform:none}}
+@keyframes wJolt{0%,100%{translate:0 0}25%{translate:0 3px}50%{translate:0 -2px}75%{translate:0 1px}}
+/* Bow: turns 90 degrees clockwise and the loaded bow (arrow on the string) fades in */
+.wcard .wi-alt{position:absolute;left:0;top:-18px;opacity:0}
+#side .wcard[data-w="bow"]:is(:hover,:focus-visible) .wi{transform:rotate(90deg)}
+#side .wcard[data-w="bow"]:is(:hover,:focus-visible) .wj>.icon:not(.wi-alt){opacity:0}
+#side .wcard[data-w="bow"]:is(:hover,:focus-visible) .wi-alt{opacity:1}
+/* the shine: a pixel stripe of light that steps across the metal one art pixel at a time (3 px inside .wi) while hovered, like the Legendary
+   cards'. It is masked to the steel or brass (tools/shine-masks.py) and runs from just before the first metal pixel to just after the last,
+   then rests for 1 s out of sight before the next pass, so it never stops while on the blade (David, 12-04). Per weapon: --sx0 where the stripe
+   waits, and a keyframe wShine<name> with its start and end, step count (about 30 steps a second) and rest; worked out from the masks with
+   the stripe 18 px wide and slanted 20 degrees. */
+.wi-shine{position:absolute;inset:0;pointer-events:none;opacity:0;-webkit-mask:var(--shm,var(--src)) 0 0/100% 100% no-repeat;mask:var(--shm,var(--src)) 0 0/100% 100% no-repeat}
+.wi-shine::before{content:"";position:absolute;top:0;bottom:0;left:0;width:18px;transform:translateX(var(--sx0,0px)) skewX(-20deg);
+  background:linear-gradient(90deg,#fff6c888 0 5px,#ffffffcc 5px 13px,#fff6c888 13px)}
+#side .wcard:is(:hover,:focus-visible) .wi-shine{opacity:1}
+.wcard[data-w="sword"] .wi-shine{--sx0:13.3px}
+#side .wcard[data-w="sword"]:is(:hover,:focus-visible) .wi-shine::before{animation:wShineSword 1.896s .3s infinite}
+.wcard[data-w="spear"] .wi-shine{--sx0:100.3px}
+#side .wcard[data-w="spear"]:is(:hover,:focus-visible) .wi-shine::before{animation:wShineSpear 1.672s .3s infinite}
+.wcard[data-w="fists"] .wi-shine{--sx0:-21.1px}
+#side .wcard[data-w="fists"]:is(:hover,:focus-visible) .wi-shine::before{animation:wShineFists 2.216s .3s infinite}
+.wd1 .wi-shine{--sx0:1px}
+#side .wcard[data-w="daggers"]:is(:hover,:focus-visible) .wd1 .wi-shine::before{animation:wShineDagger1 1.672s .3s infinite}
+.wd2 .wi-shine{--sx0:19.6px}
+#side .wcard[data-w="daggers"]:is(:hover,:focus-visible) .wd2 .wi-shine::before{animation:wShineDagger2 1.672s .3s infinite}
+@keyframes wShineSword{0%{transform:translateX(13.3px) skewX(-20deg);animation-timing-function:steps(28)}47.26%,100%{transform:translateX(97.3px) skewX(-20deg)}}   /* 28 steps in 0.896s, then 1s off the metal */
+@keyframes wShineSpear{0%{transform:translateX(100.3px) skewX(-20deg);animation-timing-function:steps(21)}40.19%,100%{transform:translateX(163.3px) skewX(-20deg)}}   /* 21 steps in 0.672s, then 1s off the metal */
+@keyframes wShineFists{0%{transform:translateX(-21.1px) skewX(-20deg);animation-timing-function:steps(38)}54.87%,100%{transform:translateX(92.9px) skewX(-20deg)}}   /* 38 steps in 1.216s, then 1s off the metal */
+@keyframes wShineDagger1{0%{transform:translateX(1px) skewX(-20deg);animation-timing-function:steps(21)}40.19%,100%{transform:translateX(64px) skewX(-20deg)}}   /* 21 steps in 0.672s, then 1s off the metal */
+@keyframes wShineDagger2{0%{transform:translateX(19.6px) skewX(-20deg);animation-timing-function:steps(21)}40.19%,100%{transform:translateX(82.6px) skewX(-20deg)}}   /* 21 steps in 0.672s, then 1s off the metal */

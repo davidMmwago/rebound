@@ -83,6 +83,9 @@ function wVariants(o,d,vals){
  if(o.descW)Object.defineProperty(o,'desc',{get:pick('descW','baseDesc'),enumerable:true,configurable:true});
  if(o.tipW)Object.defineProperty(o,'tip',{get:pick('tipW','baseTip'),enumerable:true,configurable:true});
  return o}
+/* cap.weaponText: the cap's wording on that weapon's card (Torque: the Bow has its own max), so capText follows the weapon like desc does. */
+function capVariants(o,c,vals){if(!c.weaponText)return;o.baseCapText=o.capText;o.capTextW={};for(const w in c.weaponText)if(w[0]!=='_')o.capTextW[w]=tpl(c.weaponText[w],vals);
+ Object.defineProperty(o,'capText',{get(){const w=curWeapon();return w&&this.capTextW[w]!=null?this.capTextW[w]:this.baseCapText},enumerable:true,configurable:true})}
 /* A def's name or text for a given weapon (the Unlocks tab lists every version). */
 function nameFor(o,w){return o.nameW&&o.nameW[w]||o.baseName||o.name}
 function descFor(o,w){return o.descW&&o.descW[w]||o.baseDesc||o.desc}
@@ -352,7 +355,7 @@ const BOSS_CODE={
  /* The Thief: takes your bonus weapons (more than your weapon starts with) off your ball for the fight and swings them as your weapon type, with its Ramp.
     Nothing to steal (or a Talisman): fights with its own dagger. Phase 2: faster. */
  thief:{onSpawn(S,b,v){const P=S.P,W=P.W,p=S.player,n=W.fist?0:Math.max(0,p.ws.length-W.blades);
-   if(n>0&&!S.talisman){p.ws.splice(p.ws.length-n,n);P.blades=p.ws.length;if(W.type==='bow')p.ws.forEach((w,i)=>{w.side=wOpt(W,i,p.ws.length,0).side});else p.ws.forEach((w,i)=>{w.ang=i*TAU/p.ws.length});
+   if(n>0&&!S.talisman){p.ws.splice(p.ws.length-n,n);P.blades=p.ws.length;bonusSpinLost(S,P,P.blades-W.blades);if(W.type==='bow')p.ws.forEach((w,i)=>{w.side=wOpt(W,i,p.ws.length,0).side});else p.ws.forEach((w,i)=>{w.ang=i*TAU/p.ws.length});
     for(let i=0;i<n;i++)b.ws.push(mkW(W.type,Math.max(3,P.pow*v.stealPowerPercent/100),Math.min(P.reach,v.maxReach),Math.min(P.spin,v.maxSpin),{ang:Math.PI+i*TAU/n,dir:-1,every:v.bowFireEvery}));
     b.stole=n;S.bossNote=n===1?(DATA.text.thiefStoleOne||'Stole 1 weapon'):tpl(DATA.text.thiefStole||'Stole {n} weapons',{n});fx(S,{k:'zap',x1:p.x,y1:p.y,x2:b.x,y2:b.y});count(S,'stolen',n)}
    else{const bw=DATA.bosses.thief.baseWeapon||{type:'dagger',power:9,reach:38,spin:8};b.ws.push(mkW(bw.type,bw.power*S.ds,bw.reach,bw.spin,{ang:rnd(S.rsrc)*TAU}));
@@ -438,6 +441,8 @@ const ECHO={
  momentum:{hit(S,b,E,v,c){if(hitSrc(c))c.pow+=rbp(Math.hypot(b.vx,b.vy)/v.speedPer)}},
  whet:{hit(S,b,E,v,c){c.pow+=rbp(v.power)}},
  gyro:{gain(S,b,E,v){wSpin(E,b,1+v.percent/100)}},
+ carousel:{gain(S,b,E,v){const n=Math.max(0,b.ws.length-S.P.W.blades);if(n)wSpin(E,b,1+n*v.percent/100)}},   // its bonus weapons: more than your weapon starts with
+ torque:{gain(S,b,E,v){const W=S.P.W,x=rPow(b)-rbp(W.pow);const bow=W.type==='bow',per=bow&&v.bowPer?v.bowPer:v.per;if(x>0&&W.spin>0&&per>0)wSpin(E,b,1+Math.min(bow&&v.bowMax!=null?v.bowMax:v.max,x/per)/W.spin)}},   // its Power above its copy of your weapon's base, as flat Spin
  handle:{gain(S,b,E,v){for(const w of b.ws){if(w.type==='bow'){if(w.pspd==null)w.pspd=1;eMul(E,w,'pspd',1+v.percent/100)}else eMul(E,w,'len',1+v.percent/100)}}},
  combo:{hit(S,b,E,v,c){if(!hitSrc(c))return;if(E.st.t==null||S.t-E.st.t>v.window)E.st.m=0;c.mult+=E.st.m;E.st.m+=v.mult;E.st.t=S.t}},
  twin:{gain(S,b,E,v){if(!b.ws.length)return;const w0=b.ws[0],n=b.ws.length+v.blades;for(let i=0;i<v.blades;i++){const w=Object.assign({},w0,{cd:0,pcd:0,hitT:undefined,sw:undefined});b.ws.push(w)}
@@ -628,6 +633,9 @@ const AUG_CODE={
  handle:{stats(a,S,P,v){P.reach*=1+v.percent/100}},
  combo:{onHit(a,S,c,v){if(S.t-(a.f.t==null?-9:a.f.t)<v.window)a.f.m=(a.f.m||0)+v.mult;else a.f.m=0;a.f.t=S.t;if(a.f.m){c.mult+=a.f.m;return true}},live:(a,S,v)=>a.f.m&&S.t-a.f.t<v.window?'+'+f1(a.f.m)+' '+DATA.text.statNames.mult:''},
  twin:{stats(a,S,P,v){if(P.W.fist){for(const k in P.W.rampDef)if(k!=='maxSpeedBonusPercent'){P.rampAdd[k]=(P.rampAdd[k]||0)+v.fistRamp;break}}else P.blades+=v.blades}},   // Bare Fists: +fistRamp to its Ramp step
+ /* Carousel and Torque (12-04) run in statsFinal: after every stats hook and the layers, so they see your finished weapon count and Power. */
+ carousel:{statsFinal(a,S,P,v){if((P.bonusW||0)>0)(P.spinBonusW||(P.spinBonusW=[])).push(v.percent)}},   // per bonus weapon; applied once statsFinal is done (calcPlayer), so it multiplies Torque's Spin too. Thief: bonusSpinLost
+ torque:{statsFinal(a,S,P,v){const bow=P.W.type==='bow',x=P.pow-P.W.pow,per=bow&&v.bowPer?v.bowPer:v.per;if(x>0&&per>0)P.spin+=Math.min(bow&&v.bowMax!=null?v.bowMax:v.max,x/per)}},   // flat Spin per Power above the weapon's base Power, after every augment
  centri:{onHit(a,S,c,v){const w=S.player.ws[0];if(w&&w.spin>0){c.power+=Math.min(v.max,w.spin*v.power);return true}},live:(a,S,v)=>{const w=S.player.ws[0];return w&&w.spin>0?'+'+f1(Math.round(Math.min(v.max,w.spin*v.power)*10)/10):''}},   // capped at max
  parry:{onParry(a,S,e,v){playerHit(S,e,'aoe',v.powerPercent/100);return true}},
  glass:{stats(a,S,P,v){P.hp*=v.hpPercent/100},onHit(a,S,c,v){c.mult*=v.mult;return true}},
@@ -991,7 +999,7 @@ for(const id of dkeys(DATA.augments)){const d=DATA.augments[id];
  if(!AUG_CODE[id])CORE_PROBLEMS.push('augments.'+id+' is in game-data.json but has no code in core.js (AUG_CODE). A new augment needs code as well as data.');
  AUG[id]=Object.assign({id,name:d.name,rar:Math.max(0,RAR.indexOf(d.rarity)),tags:d.tags||[],desc:tpl(d.text,d.values),v:d.values||{}},AUG_CODE[id]||{});
  wVariants(AUG[id],d,d.values||{});   /* name and card text while playing that weapon */
- if(d.cap&&Array.isArray(d.cap.keys)){AUG[id].capKeys=d.cap.keys.slice();AUG[id].capText=tpl(d.cap.text,d.values);const u=Object.assign({},AUG[id].v),lim=d.cap.limit||null;for(const k of d.cap.keys)u[k]=lim&&lim[k]!=null?lim[k]:UNCAP_BIG;AUG[id].vU=u;if(lim)AUG[id].capTextU=tpl(d.cap.text,Object.assign({},d.values,lim));if(d.cap.textU!=null)AUG[id].capTextU=tpl(d.cap.textU,d.values)}   // cap.limit: a cut cap rises to this instead of vanishing (Mini Me: frame rate)   // Bolt Cutter: values with the caps lifted
+ if(d.cap&&Array.isArray(d.cap.keys)){AUG[id].capKeys=d.cap.keys.slice();AUG[id].capText=tpl(d.cap.text,d.values);capVariants(AUG[id],d.cap,d.values||{});const u=Object.assign({},AUG[id].v),lim=d.cap.limit||null;for(const k of d.cap.keys)u[k]=lim&&lim[k]!=null?lim[k]:UNCAP_BIG;AUG[id].vU=u;if(lim)AUG[id].capTextU=tpl(d.cap.text,Object.assign({},d.values,lim));if(d.cap.textU!=null)AUG[id].capTextU=tpl(d.cap.textU,d.values)}   // cap.limit: a cut cap rises to this instead of vanishing (Mini Me: frame rate)   // Bolt Cutter: values with the caps lifted
 if(SHOW_MULT[id])AUG[id].showMult=SHOW_MULT[id];if(SHOW_POW[id])AUG[id].showPow=SHOW_POW[id];if(SHOW_CRIT[id])AUG[id].showCrit=SHOW_CRIT[id]}
 
 const TUNE={},TUNE_IDS=['hp','pow','spd','spin','reach','armor','crit','regen','knock','impact','mini'];
@@ -1095,10 +1103,10 @@ function sourceLists(run){const L={early:[],late:[]};for(const k of SOURCE_KINDS
    Mirror Ball borrows the hooks of the augment below it. */
 function fire(S,hook,x){
  const L=S.src||(S.src=sourceLists(S.run)),prev=S.cur;
- const track=(hook==='stats'||hook==='preHit'||hook==='onHit')&&x&&x.inc,st_=hook==='stats';
+ const track=(hook==='stats'||hook==='statsFinal'||hook==='preHit'||hook==='onHit')&&x&&x.inc,st_=hook==='stats'||hook==='statsFinal';
  /* call: runs one hook, notes how much it raised the damage of this hit (or of every hit, for stats) in x.bst, and counts triggers (S.trig).
     These feed the damage breakdown after a fight. key is the id shown there: Mirror Ball and Resonator get the credit for what they copy or repeat. */
- const hitRec=(hook==='preHit'||hook==='onHit')&&x&&x.inc&&S.hitStat,dynRec=S.dynStat&&hook!=='stats'&&!/^show/.test(hook);
+ const hitRec=(hook==='preHit'||hook==='onHit')&&x&&x.inc&&S.hitStat,dynRec=S.dynStat&&hook!=='stats'&&hook!=='statsFinal'&&!/^show/.test(hook);
  if(hook==='onHit'&&S.hitStat)S.hookHits=(S.hookHits||0)+1;   // hits that ran On hit effects, for "on 23/60 hits"
  const call=(key,def,fn,st,v)=>{S.cur=def;if(x&&x.lines!==undefined){x._key=key;x._id=def.id}const e0=track?boostEff(x,st_):0,s0=st_&&x.log?statSnap(x):null;
   const p0=hitRec?layerVal(x,'power'):0,m0=hitRec?layerVal(x,'mult'):0,d0=dynRec?dynOpen(S):null,ok=fn(st,S,x,v);
@@ -1113,7 +1121,7 @@ function fire(S,hook,x){
  const augs=S.run.augs,echo=echoKeep(S.run);
  for(let i=0;i<augs.length;i++){if(echo&&i>=echo)continue;   // Echoing Void
   if(isOff(S,augs[i]))continue;let a=half&&half[i]?half[i]:augs[i];
-  if(st_&&augs[i].curse&&CURSES[augs[i].curse]&&AUG[augs[i].id])call('curse:'+augs[i].id,AUG[augs[i].id],applyCurse,augs[i],null);   // Cursed Stock: the augment's curse, logged as its own stat line
+  if(hook==='stats'&&augs[i].curse&&CURSES[augs[i].curse]&&AUG[augs[i].id])call('curse:'+augs[i].id,AUG[augs[i].id],applyCurse,augs[i],null);   // Cursed Stock: the augment's curse, logged as its own stat line
   let def=AUG[a.id];if(!def)continue;
   if(augs[i].id==='mirror'){const nb=augs[i+1];if(!nb||nb.id==='mirror'||isOff(S,nb)||!AUG[nb.id])continue;def=AUG[nb.id];if(!a.sh||a.sh.id!==nb.id)a.sh={id:nb.id,n:0,f:{}};a=a.sh}
   const fn=def[hook];if(!fn)continue;
@@ -1180,6 +1188,11 @@ function overflowMult(S){const P=S.P,cb=RULES.combat,o=S.over;let m=0;
    endless tier after the first). Runs saved before this only have run.grown (bosses beaten), at hpPerBossBeaten each. */
 function bossHp(run){return run.bossHp!=null?run.bossHp:RULES.player.hpPerBossBeaten*(run.grown||0)}
 function bossHpFor(tier){const pr=RULES.player,k=tier-RULES.run.tiersToWin;return k>0&&pr.endlessHpPerBoss!=null?pr.endlessHpPerBoss+(pr.endlessHpStepPerTier||0)*(k-1):pr.hpPerBossBeaten}
+/* Bonus weapons the ball will carry this fight: weapons past what the weapon starts with, after the Weapons cap and Twin Kit (as calcPlayer ends). */
+function bonusWeapons(run,P){if(P.W.fist||P.noWeapon)return 0;let n=Math.min(P.blades,capOf(run,'blades'));if(P.bladesPastCap)n=Math.min((RULES.uncapped||{}).blades||16,Math.round(n*P.bladesPastCap));return Math.max(0,Math.round(n)-P.W.blades)}
+/* The Thief took n bonus weapons: Carousel's Spin for them goes too (P.spinBonusW holds each Carousel call's percent). */
+function bonusSpinLost(S,P,left){const L=P.spinBonusW;if(!L||!L.length)return;const n0=P.bonusW||0,n1=Math.max(0,left);let f=1;for(const pc of L)f*=(1+n1*pc/100)/(1+n0*pc/100);
+ P.raw.spin*=f;P.bonusW=n1;const cR=capOf(S.run,'spin');P.spin=Math.min(P.raw.spin,cR);P.over.spin=Math.max(0,P.raw.spin-cR)}
 function calcPlayer(run,S){
  const W=WEAPONS[run.weapon],t=run.tune,pr=RULES.player;
  const P={W,hp:pr.baseHp+TUNE.hp.amount*t.hp+bossHp(run),pow:W.pow+TUNE.pow.amount*t.pow,mult:1,spd:W.spd*(1+TUNE.spd.amount/100*t.spd),spin:W.spin*(1+TUNE.spin.amount/100*t.spin),reach:W.reach*(1+TUNE.reach.amount/100*t.reach),size:pr.radius*(1+(TUNE.size?TUNE.size.amount/100*(t.size||0):0)),armor:TUNE.armor.amount*t.armor,
@@ -1188,6 +1201,8 @@ function calcPlayer(run,S){
  if(W.fist&&t.knock)P.inc.impact=TUNE.knock.amount/100*t.knock;   // Bare Fists: Counterweight adds +% Impact (Knockback is Impact there)
  fire(S||{run,disabled:null},'stats',P);   // trophies and other early sources first, then augments top to bottom
  applyLayers(P);
+ P.bonusW=bonusWeapons(run,P);fire(S||{run,disabled:null},'statsFinal',P);   // Carousel, Torque: see the finished weapon count and Power
+ if(P.spinBonusW){const s0=P.spin;for(const pc of P.spinBonusW)P.spin*=1+P.bonusW*pc/100;const L=P.log.carousel||(P.log.carousel={});L.spin=(L.spin||0)+P.spin-s0}   // Carousel: after Torque's flat Spin, whatever the socket order
  if(W.fist&&!(run.override&&run.override.kb!=null))P.kb=0;   // Bare Fists push with Impact only
  // admin overrides (Admin panel in ui.js): absolute values that replace the computed stat
  if(run.override)for(const k of Object.keys(run.override)){const v=run.override[k];if(typeof v==='number'&&isFinite(v)&&typeof P[k]==='number')P[k]=v}
