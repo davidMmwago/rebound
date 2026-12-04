@@ -177,7 +177,9 @@ function flushSave(){if(runSaveT&&G.run&&(G.phase==='prep'||G.phase==='trophy'))
 addEventListener('pagehide',flushSave);document.addEventListener('visibilitychange',()=>{if(document.hidden)flushSave()});
 /* Can this saved run be played with the current data? (A later update may have removed an augment it holds.) */
 function runUsable(r){
- try{return!!(r&&r.enc&&r.shop&&WEAPONS[r.weapon]&&Array.isArray(r.augs)&&r.augs.every(a=>a&&AUG[a.id])&&(r.trophies||[]).every(id=>TROPHY[id])&&(r.void||[]).every(id=>AUG[id])
+ try{if(r&&Array.isArray(r.trophies))r.trophies=r.trophies.filter(id=>TROPHY[id]);   // trophies removed by an update (Pawn Shop, 4 Dec) just drop off
+  if(r&&Array.isArray(r.pending)){r.pending=r.pending.filter(id=>TROPHY[id]);if(!r.pending.length)r.pending=null}
+  return!!(r&&r.enc&&r.shop&&WEAPONS[r.weapon]&&Array.isArray(r.augs)&&r.augs.every(a=>a&&AUG[a.id])&&(r.trophies||[]).every(id=>TROPHY[id])&&(r.void||[]).every(id=>AUG[id])
   &&(r.bag||[]).every(x=>x&&(x.aug?AUG[x.aug]:ITEM[x.id]))&&(r.bosses||[]).every(id=>BOSS[id])&&(!r.enc.boss||BOSS[r.enc.boss])&&(r.enc.list||[]).every(k=>ENEMY[k]))}catch(e){return false}
 }
 function savedRun(){const s=PROF.run;return s&&runUsable(s.run)?s:null}

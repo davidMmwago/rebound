@@ -1011,7 +1011,7 @@ const TROPHY_CODE={
  /* Legendary trophies ("legendary": true in the data): offered only after a boss in endless mode. many: can be taken again. Gold, the ticket,
     the satchel and sockets act when picked (pickTrophy); the rest are big versions of the normal trophies, checked by id where those are. */
  arm:{many:1,stats(t,S,P,v){if(P.W.fist){for(const k in P.W.rampDef)if(k!=='maxSpeedBonusPercent'){P.rampAdd[k]=(P.rampAdd[k]||0)+v.fistRamp;break}}else P.blades+=v.blades}},
- chest:{many:1},ticket:{many:1},satchel:{many:1},socketL:{many:1},shelfL:{},bankerL:{},couponL:{},weakL:{},recycleL:{},tasteL:{},
+ chest:{many:1},ticket:{many:1},satchel:{many:1},socketL:{many:1},shelfL:{},bankerL:{},couponL:{},weakL:{},tasteL:{},
  engineL:{stats(t,S,P,v){P.spd*=1+v.percent/100;P.spin*=1+v.percent/100}},
  hideL:{stats(t,S,P,v){P.hp+=v.hp;P.armor+=v.armor}},
  edgeL:{stats(t,S,P,v){P.mult+=v.mult}},
@@ -1633,7 +1633,7 @@ function genEnc(run){
  return enc;
 }
 function augCost(run,id){if(run.shop&&run.shop.free)return 0;return Math.max(1,COST[AUG[id].rar]-(has(run,'coupon')?TROPHY.coupon.v.discount:0)-(has(run,'couponL')?TROPHY.couponL.v.discount:0))}   // shop.free: a Free Shop Ticket was used on this shop
-function sellValue(run,id){const c=COST[AUG[id].rar];return has(run,'recycleL')?Math.floor(c*TROPHY.recycleL.v.percent/100):has(run,'recycle')?c:Math.floor(c*RULES.economy.sellPercent/100)}
+function sellValue(run,id){const c=COST[AUG[id].rar];return has(run,'recycle')?c:Math.floor(c*RULES.economy.sellPercent/100)}
 function itemCost(run,id){const d=ITEM[id];return run.shop&&run.shop.free?0:Math.round(d.cost*Math.pow(d.costGrowth,(run.itemBuys&&run.itemBuys[id])||0))}   // costGrowth (Bolt Cutter): each one bought this run multiplies the next one's price
 function bagSize(run){return CONS.bagSize+((run&&run.bagX)||0)}   // the Big Satchel adds slots
 function tuneCost(run,k){if(run.shop&&run.shop.free)return 0;return(TUNE[k].cost!=null?TUNE[k].cost:RULES.economy.tuneUpBaseCost)+(TUNE[k].costStep!=null?TUNE[k].costStep:RULES.economy.tuneUpCostStep)*(run.tune[k]||0)}   // cap tune-ups can set their own starting "cost"

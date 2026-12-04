@@ -8,7 +8,7 @@
     "You can delete a whole augment, enemy or boss to remove it from the game. Adding a new enemy or boss works from this file alone. Adding a new augment or trophy also needs code.",
     "Keys that start with an underscore are notes for humans and are ignored by the game."
   ],
-  "version": 55, "build": "20261203111000",
+  "version": 56, "build": "20261204100800",
 
   "rules": {
     "_note": "Distances are in arena units (the arena is 'arena.size' units wide). Speeds are units per second. Spin is radians per second (6.28 is one full turn a second).",
@@ -736,7 +736,6 @@
     "edgeL": { "legendary": true, "name": "Razor Edge", "text": "+{mult} Mult.", "values": { "mult": 2 } },
     "mightL": { "legendary": true, "name": "Titan Grip", "text": "+{power} Power.", "values": { "power": 20 } },
     "weakL": { "legendary": true, "name": "Fatal Flaw", "text": "Enemies have -{percent}% HP.", "values": { "percent": 35 } },
-    "recycleL": { "legendary": true, "name": "Pawn Shop", "text": "Augments sell for {percent}% of their price.", "values": { "percent": 150 } },
     "tasteL": { "legendary": true, "name": "Exquisite Taste", "text": "Rare, Epic and Legendary augments appear ×{mult} as often.", "values": { "mult": 4 } },
     "tonicL": { "legendary": true, "name": "Elixir", "text": "+{critPercent}% Crit. +{regen} HP/s.", "values": { "critPercent": 20, "regen": 5 } },
     "packL": { "legendary": true, "name": "Pack Alpha", "text": "Fight start: +{count} Minis.", "values": { "count": 6 } }
@@ -1224,7 +1223,7 @@
       "sellBin": { "_note": "The needle that augments are dragged onto to sell them. 256 x 256, transparent. 'armed' shows while an augment is held over it; leave it null to use 'idle' for both. The pixel needle is drawn by tools/ui-art.py.", "idle": "assets/ui/needle.png", "armed": null },
       "icons": {
         "_note": "Small pictures shown on cards. Add any augment, weapon, tune-up or trophy id, for example \"whet\": \"assets/icons/whet.png\".",
-        "augments": { "rubber": "assets/icons/augments/rubber.png", "mirror": "assets/icons/augments/mirror.png", "pinball": "assets/icons/augments/pinball.png", "glass": "assets/icons/augments/glass.png", "gyro": "assets/icons/augments/gyro.png", "corner": "assets/icons/augments/corner.png", "wind": "assets/icons/augments/wind.png", "battering": "assets/icons/augments/battering.png", "adrenaline": "assets/icons/augments/adrenaline.png", "resonator": "assets/icons/augments/resonator.png", "twin": "assets/icons/augments/twin.png", "hut": "assets/icons/augments/hut.png", "quake": "assets/icons/augments/quake.png", "piggy": "assets/icons/augments/piggy.png", "sidearm": "assets/icons/augments/sidearm.png", "wildfire": "assets/icons/augments/wildfire.png", "mitosis": "assets/icons/augments/mitosis.png", "whet": "assets/icons/augments/whet.png", "match": "assets/icons/augments/match.png", "venom": "assets/icons/augments/venom.png", "bastion": "assets/icons/augments/bastion.png", "heavy": "assets/icons/augments/heavy.png", "under": "assets/icons/augments/under.png", "kindling": "assets/icons/augments/kindling.png" },
+        "augments": { "rubber": "assets/icons/augments/rubber.png", "mirror": "assets/icons/augments/mirror.png", "pinball": "assets/icons/augments/pinball.png", "glass": "assets/icons/augments/glass.png", "gyro": "assets/icons/augments/gyro.png", "corner": "assets/icons/augments/corner.png", "wind": "assets/icons/augments/wind.png", "battering": "assets/icons/augments/battering.png", "adrenaline": "assets/icons/augments/adrenaline.png", "resonator": "assets/icons/augments/resonator.png", "twin": "assets/icons/augments/twin.png", "hut": "assets/icons/augments/hut.png", "quake": "assets/icons/augments/quake.png", "piggy": "assets/icons/augments/piggy.png", "sidearm": "assets/icons/augments/sidearm.png", "wildfire": "assets/icons/augments/wildfire.png", "mitosis": "assets/icons/augments/mitosis.png", "whet": "assets/icons/augments/whet.png", "match": "assets/icons/augments/match.png", "venom": "assets/icons/augments/venom.png", "bastion": "assets/icons/augments/bastion.png", "heavy": "assets/icons/augments/heavy.png", "under": "assets/icons/augments/under.png", "kindling": "assets/icons/augments/kindling.png", "parry": "assets/icons/augments/parry.png", "exec": "assets/icons/augments/exec.png", "stoneheart": "assets/icons/augments/stoneheart.png", "ironclad": "assets/icons/augments/ironclad.png", "cushion": "assets/icons/augments/cushion.png", "centri": "assets/icons/augments/centri.png", "wrecking": "assets/icons/augments/wrecking.png", "tesla": "assets/icons/augments/tesla.png" },
         "weapons": { "sword": "assets/weapons/icon-sword.png", "daggers": "assets/weapons/icon-daggers.png", "spear": "assets/weapons/icon-spear.png", "hammer": "assets/weapons/icon-hammer.png", "bow": "assets/weapons/icon-bow.png", "fists": "assets/weapons/icon-fists.png" },
         "tuneUps": {}, "trophies": {}
       }
