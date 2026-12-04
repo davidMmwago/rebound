@@ -738,7 +738,7 @@ function titlePanel(){
  h+=modsCard();
  h+=`<section class="card"><h3>${TX.pickWeapon} <span>${TX.pickWeaponHint}</span></h3><div class="weapons">`;
  for(const k of Object.keys(WEAPONS)){const w=WEAPONS[k];
-  h+=`<button class="weapon" data-act="weapon" data-w="${k}">${icon('weapons',k)}<b>${w.name}</b><span class="wstat">${TX.statNames.power} ${w.pow}${w.fist?'':' · '+terms(TX.statNames.spin,k)+' '+w.spin}${w.kb?' · '+(TX.statNames.knock||'Knockback')+' '+w.kb:''}${w.impact?' · '+(TX.statNames.impact||'Impact')+' '+w.impact:''}</span><span>${w.blurb}</span><span class="wramp">${TX.rampLabel}: ${w.ramp}</span></button>`}
+  h+=`<button class="weapon" data-act="weapon" data-w="${k}" data-tilt="icon">${icon('weapons',k)}<b>${w.name}</b><span class="wstat">${TX.statNames.power} ${w.pow}${w.fist?'':' · '+terms(TX.statNames.spin,k)+' '+w.spin}${w.kb?' · '+(TX.statNames.knock||'Knockback')+' '+w.kb:''}${w.impact?' · '+(TX.statNames.impact||'Impact')+' '+w.impact:''}</span><span>${w.blurb}</span><span class="wramp">${TX.rampLabel}: ${w.ramp}</span></button>`}
  h+=`</div></section>`;
  return h;
 }
@@ -1018,7 +1018,9 @@ setInterval(()=>{if(tipOn&&!tipOn.isConnected)hideTip()},300);   // the hinted e
    It also lifts a little and leans away under the pointer, as if pressed there, unless tilt is off or the device asks for reduced motion. Numbers: rules.feel.cardTilt. */
 const TILT=Object.assign({enabled:true,maxDegrees:6,lift:4,scale:1.02},RULES.feel.cardTilt||{});
 let tiltEl=null;
-function tiltOff(keepTransform){if(tiltEl){tiltEl.classList.remove('tilting');if(!keepTransform)tiltEl.style.transform='';tiltEl=null}}
+const WTILT=Object.assign({enabled:true,maxDegrees:14,lift:5,scale:1.08},RULES.feel.weaponTilt||{});
+const tiltTarget=el=>el.dataset.tilt==='icon'?el.querySelector('.icon'):el;   // weapon cards: the card stays put and only its picture moves
+function tiltOff(keepTransform){if(tiltEl){tiltEl.classList.remove('tilting');const t=tiltTarget(tiltEl);if(!keepTransform&&t)t.style.transform='';tiltEl=null}}
 document.addEventListener('pointermove',e=>{
  if(tiltEl&&!tiltEl.isConnected)tiltEl=null;   // the screen was redrawn under the pointer
  if(drag&&drag.on){tiltOff(tiltEl===drag.row);return}   // a card being dragged keeps the transform the drag code gave it
@@ -1026,10 +1028,11 @@ document.addEventListener('pointermove',e=>{
  // stay on the current card while the pointer is inside its resting box, so the lift cannot push the card out from under the pointer
  const b=tiltEl&&tiltEl._box,inside=b&&e.clientX>=b.left&&e.clientX<=b.right&&e.clientY>=b.top&&e.clientY<=b.bottom;
  const el=inside?tiltEl:(e.target.closest?e.target.closest('[data-tilt]'):null);
- if(el!==tiltEl){tiltOff();tiltEl=el;if(el){el.style.transform='';el._box=el.getBoundingClientRect();el.classList.add('tilting')}}
+ if(el!==tiltEl){tiltOff();tiltEl=el;if(el){const t=tiltTarget(el);if(t)t.style.transform='';el._box=el.getBoundingClientRect();el.classList.add('tilting')}}
  if(!el)return;
  const r=el._box,fx=clamp((e.clientX-r.left)/r.width,0,1),fy=clamp((e.clientY-r.top)/r.height,0,1),px=fx-.5,py=fy-.5,m=TILT.maxDegrees*2;
  el.style.setProperty('--mx',Math.round(fx*r.width/3)*3+'px');el.style.setProperty('--my',Math.round(fy*r.height/3)*3+'px');   // snapped to the 3 px grid of the pixel-art frames
+ if(el.dataset.tilt==='icon'){const ic=el.querySelector('.icon');if(ic)ic.style.transform=WTILT.enabled&&!reduce?'perspective(300px) translateY(-'+WTILT.lift+'px) rotateX('+(-py*WTILT.maxDegrees*2).toFixed(2)+'deg) rotateY('+(px*WTILT.maxDegrees*2).toFixed(2)+'deg) scale('+WTILT.scale+')':'';return}   // leans by where the pointer is on the whole card
  if(el.dataset.tilt==='flat'){el.style.transform=reduce?'':'translateY(-'+(TILT.flatLift||3)+'px)';return}   // shop tune-up and item boxes: lift by whole pixels only, no lean or scale, so pixel text stays sharp
  if(TILT.enabled&&!reduce)el.style.transform='perspective(800px) translateY(-'+TILT.lift+'px) rotateX('+(-py*m).toFixed(2)+'deg) rotateY('+(px*m*Math.min(1,r.height/r.width*2.5)).toFixed(2)+'deg) scale('+TILT.scale+')';
 });

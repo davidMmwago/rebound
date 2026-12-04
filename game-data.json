@@ -8,7 +8,7 @@
     "You can delete a whole augment, enemy or boss to remove it from the game. Adding a new enemy or boss works from this file alone. Adding a new augment or trophy also needs code.",
     "Keys that start with an underscore are notes for humans and are ignored by the game."
   ],
-  "version": 56, "build": "20261204110100",
+  "version": 56, "build": "20261204110600",
 
   "rules": {
     "_note": "Distances are in arena units (the arena is 'arena.size' units wide). Speeds are units per second. Spin is radians per second (6.28 is one full turn a second).",
@@ -88,6 +88,8 @@
       "_typewriterNote": "The recap after a fight types itself out. charsPerSecond: typing speed at 1x game speed. scaleWithSpeed: type faster at 2x, 4x and 8x. soundEvery: a click every so many letters. Any mouse click skips it. Set enabled to false to show it at once.",
       "typewriter": { "enabled": true, "charsPerSecond": 45, "soundEvery": 2, "scaleWithSpeed": true },
       "cardTilt": { "enabled": true, "maxDegrees": 6, "lift": 4, "scale": 1.02 },
+      "_weaponTiltNote": "Weapon pick cards: the card stays still and only the weapon picture floats up and leans toward where the pointer is on the card. maxDegrees = lean at the card's edge.",
+      "weaponTilt": { "enabled": true, "maxDegrees": 14, "lift": 5, "scale": 1.08 },
       "_stretchNote": "Squash and stretch, drawing only. A ball faster than startSpeed stretches along its path, up to maxStretch (0.22 = 22% longer) at fullSpeed. On a bounce it squashes by up to bounceSquash for bounceSeconds. Balls slower than startSpeed stay round.",
       "stretch": { "enabled": true, "startSpeed": 150, "fullSpeed": 650, "maxStretch": 0.22, "bounceSquash": 0.2, "bounceSeconds": 0.12 } }
   },
