@@ -1421,12 +1421,12 @@ function drain(S){
   else if(e.k==='ring'){rings.push({x:e.x,y:e.y,r:e.r,c:e.col,l:.35,m:.35});if(e.r>=70)addFlash('blast',e.x,e.y,Math.min(2,e.r/120),e.col);else addFlash('glint',e.x,e.y,1,e.col)}
   else if(e.k==='zap'){zaps.push({x1:e.x1,y1:e.y1,x2:e.x2,y2:e.y2,l:.16});addFlash(e.y1===0?'lightning':'spark',e.x2,e.y2)}   // a strike from the sky dims the room
   else if(e.k==='impact'){if(!S.demo&&!S.preview){Impact.trigger(e)}}   // impact frames stay as they were: no light flash
-  else if(e.k==='quake'){addFlash('quake',e.x,e.y);   // Earthquake: two ripples and a few cracks running in from the wall that was hit, plus a shake in real fights
+  else if(e.k==='quake'){addFlash('quake',e.x,e.y);   // Earthquake: two ripples and a few cracks running in from the wall that was hit, plus a shake in real and warm-up fights
    const col=TH.effects.quake||TH.effects.spark,base=Math.atan2(AH/2-e.y,AW/2-e.x);
    rings.push({x:e.x,y:e.y,r:AW*.95,c:col,l:.55,m:.55},{x:e.x,y:e.y,r:AW*.5,c:col,l:.38,m:.38});
    for(let i=0;i<5;i++){let a=base+(i-2)*.45+(Math.random()-.5)*.25,x=e.x,y=e.y;const pts=[[x,y]],n=4+(Math.random()*3|0);
     for(let k=0;k<n;k++){a+=(Math.random()-.5)*.9;const d=14+Math.random()*24;x+=Math.cos(a)*d;y+=Math.sin(a)*d;pts.push([x,y])}cracks.push({pts,c:col,l:.65,m:.65})}
-   if(!reduce&&!S.demo&&!S.preview)shake=Math.max(shake,e.shake||RULES.feel.maxShake)}
+   if(!reduce)shake=Math.max(shake,e.shake||RULES.feel.maxShake)}
   else if(e.k==='streak')floats.push({x:e.x,y:e.y-26,s:tpl(TX.chainStreak||'Chain ×{n}',{n:e.n}),c:TH.page.gold,l:.9,m:.9,z:Math.min(22,11+e.n)});   // Newton's Cradle chains
   else if(e.k==='eat')floats.push({x:AW/2,y:AH*.2,s:tpl(TX.ateText||'{by} ate {name}',{by:e.by,name:e.name})+'  +×'+num(e.gain),c:TH.page.gold,l:2.2,m:2.2,z:13.333,body:true,still:true});   // Maw
   else if(e.k==='miss')floats.push({x:e.x+(Math.random()-.5)*14,y:e.y-2,s:TX.missText||'Miss',c:'#a99bc4',l:.6,m:.6,z:10});   // Snake Eyes

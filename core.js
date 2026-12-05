@@ -1421,6 +1421,8 @@ function playerHit(S,t,src,f,base,main){
  if(hooks){fire(S,'afterHit',c);if(c.crit)fire(S,'onCrit',c)}
  return c.dealt;
 }
+/* A wall bounce in the shop's warm-up fight, which triggers nothing: dmgfx.js gives it the shake and puff of a real fight. */
+function wallLook(S,b){}
 function bounceEvent(S,b){
  S.lastBounce=S.t;const D=S.P.W.rampDef;
  for(let k=0;k<S.P.bounceX;k++){S.bounces++;count(S,'bounces');fire(S,'onBounce',b);if(D.speedPercentPerBounce&&(b.player||b.twin))S.ramp.spd+=(D.speedPercentPerBounce+((S.P.rampAdd||{}).speedPercentPerBounce||0))/100*S.P.rampX;
@@ -1513,6 +1515,7 @@ function step(S,dt){
   if(hit){const j=b.ram||b.slash?0:(rnd(S.rsrc)-.5)*CB.wallBounceJitter,c=Math.cos(j),s=Math.sin(j),vx=b.vx*c-b.vy*s,vy=b.vx*s+b.vy*c;
    // keep heading into the arena after the nudge
    b.vx=(b.x<=b.r)?Math.abs(vx):(b.x>=AW-b.r)?-Math.abs(vx):vx;b.vy=(b.y<=b.r)?Math.abs(vy):(b.y>=AH-b.r)?-Math.abs(vy):vy;
+   if(!live&&S.preview)wallLook(S,b);   // the shop's warm-up fight: no augment triggers, only the look of the bounce (dmgfx.js)
    if(b.player){snd(S,'wall');if(live){count(S,'wallHits');bounceEvent(S,b)}if(S.done)return}
    else if(b.twin){snd(S,'wall');if(live){count(S,'wallHits');asHalf(S,b,()=>bounceEvent(S,b))}if(S.done)return}   // Mitosis twin: its bounces trigger its own augments
    else if(live&&b.mini&&S.t<S.miniBounce){asHalf(S,halfOf(b),()=>bounceEvent(S,b));if(S.done)return}   // Pack Bounce: Minis' bounces count as yours

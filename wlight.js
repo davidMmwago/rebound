@@ -175,8 +175,7 @@ function paint(V,L,Lz){   // Lz: the light's height on the page itself (a pictur
  else V.last=new Uint8ClampedArray(o.length);
  V.last.set(o);V.g.putImageData(V.id,0,0);
  if(V.kind==='frame'){   // drawn at the card's size the way the border-image does it: both ends at their own size, the middle stretched
-  const F={lc:V.lc,rc:V.rc},oc=V.out,og=V.og,Wd=oc.width,Hd2=oc.height,S=Hd2/h,l=Math.round(F.lc*S),r=Math.round(F.rc*S),m=w-F.lc-F.rc;og.clearRect(0,0,Wd,Hd2);
-  og.drawImage(V.c,0,0,F.lc,h,0,0,l,Hd2);if(m>0)og.drawImage(V.c,F.lc,0,m,h,l,0,Math.max(1,Wd-l-r),Hd2);og.drawImage(V.c,F.lc+m,0,F.rc,h,Wd-r,0,r,Hd2);return}
+  V.og.clearRect(0,0,V.out.width,V.out.height);V.og.drawImage(V.c,0,0);return}   // the canvas is at art size; CSS scales it up, pixelated (its middle stretches by under one pixel)
  if(V.out){if(V.up){V.ug.drawImage(V.c,0,0,V.up.width,V.up.height);V.out.src=V.up.toDataURL()}else V.out.src=V.c.toDataURL()}   // an augment: its <img> shows the relit picture
 }
 /* How the picture is turned on screen right now: every transform from the picture up to its card, mid-animation included, 3D tilts too.
@@ -195,7 +194,7 @@ function frameOf(el,stop){let M=[[1,0,0],[0,1,0],[0,0,1]];
 let mouse=null,lit=null,last=performance.now(),scan=0;
 document.addEventListener('pointermove',e=>{if(e.pointerType==='touch'||BL.mouseLight===false)return;mouse={x:e.clientX,y:e.clientY}},{passive:true});
 document.documentElement.addEventListener('pointerleave',()=>{mouse=null});
-const views=[];   // the pictures being relit
+const views=[],SPARE=3,NEAR=160,ID3=[[1,0,0],[0,1,0],[0,0,1]];let rot=0;   // ID3: not turned (cards tilt only under the pointer)   // the pictures being relit
 const KIND={
  weapon:{C:CFG,sel:'#side .wcard img.icon:not([data-wl])',stop:{out:'.wcard'}},
  aug:{C:ACFG,sel:'img.icon[src*="icons/augments/"]:not([data-wl])',stop:{out:'#app,body',last:'[data-tilt]'}},
@@ -255,28 +254,32 @@ function frame(now){
  const ML=window.MouseLight,p=ML&&ML.step(now);   // the arena's mouse light (ui.js), so the weapons and the balls are lit from the same spot
  if(p)lit={x:p.x,y:p.y};
  else{const tgt=mouse||{x:-innerWidth*.4,y:-innerHeight*.6},k=1-Math.exp(-dt*12);if(!lit)lit={x:tgt.x,y:tgt.y};else{lit.x+=(tgt.x-lit.x)*k;lit.y+=(tgt.y-lit.y)*k}}
- const boxes=new Map(),VH=innerHeight,VW=innerWidth;
- for(const V of views){
+ const boxes=new Map(),VH=innerHeight,VW=innerWidth,NV=views.length;
+ /* Redraw budget (David 12-05: stutter): pictures near the pointer redraw every frame; the rest share `spare` redraws a frame, taking turns,
+    so a far card catches up a frame or two later instead of every canvas on the page being redrawn every frame. */
+ let spare=SPARE;rot=(rot+1)%Math.max(1,NV);
+ for(let vi=0;vi<NV;vi++){const V=views[(vi+rot)%NV];
   const r=V.el.getBoundingClientRect();if(!r.width||r.bottom<0||r.top>VH||r.right<0||r.left>VW)continue;   // hidden or off screen: no work
+  const near=Math.max(0,r.left-lit.x,lit.x-r.right)**2+Math.max(0,r.top-lit.y,lit.y-r.bottom)**2<NEAR*NEAR;
   if(V.kind==='frame'){const F=V.F,FC=V.C,Wd=V.el.offsetWidth,Hd=V.el.offsetHeight;if(!Wd||!Hd)continue;
    const S=Hd/F.h,M=Math.max(1,Math.round(Wd/S-V.lc-V.rc));   // the card's length in art pixels decides how long the middle is
-   if(M!==V.M||V.out.width!==Wd||V.out.height!==Hd){V.M=M;V.P=prepFrame(F,M,V.lc,V.rc,FC);V.c.width=V.P.w;V.c.height=V.P.h;V.id=V.g.createImageData(V.P.w,V.P.h);
-    V.out.width=Wd;V.out.height=Hd;if(V.btn){V.out.style.width=Wd+'px';V.out.style.height=Hd+'px'}V.og.imageSmoothingEnabled=false;V.last=null;V.key=''}
+   if(M!==V.M||V.ow!==Wd||V.oh!==Hd){V.M=M;V.P=prepFrame(F,M,V.lc,V.rc,FC);V.c.width=V.P.w;V.c.height=V.P.h;V.id=V.g.createImageData(V.P.w,V.P.h);
+    V.out.width=V.P.w;V.out.height=V.P.h;V.ow=Wd;V.oh=Hd;if(V.btn){V.out.style.width=Wd+'px';V.out.style.height=Hd+'px'}V.og.imageSmoothingEnabled=false;V.last=null;V.key=''}
    const off=FC.lightOffset||[0,0],D={x:lit.x+off[0]-(r.left+r.width/2),y:lit.y+off[1]-(r.top+r.height/2),z:FC.lightHeight};
-   const Mx=frameOf(V.el,KIND.frame.stop),Pl={x:Mx[0][0]*D.x+Mx[0][1]*D.y+Mx[0][2]*D.z,y:Mx[1][0]*D.x+Mx[1][1]*D.y+Mx[1][2]*D.z,z:Mx[2][0]*D.x+Mx[2][1]*D.y+Mx[2][2]*D.z};
+   const Mx=near?frameOf(V.el,KIND.frame.stop):ID3,Pl={x:Mx[0][0]*D.x+Mx[0][1]*D.y+Mx[0][2]*D.z,y:Mx[1][0]*D.x+Mx[1][1]*D.y+Mx[1][2]*D.z,z:Mx[2][0]*D.x+Mx[2][1]*D.y+Mx[2][2]*D.z};
    const HL=FC.highlight||{},hk=HL.strength==null?.85:+HL.strength;let Q=null;
    if(hk>0){const E={x:lit.x-(r.left+r.width/2),y:lit.y-(r.top+r.height/2),z:HL.height||50};   // the highlight sits right under the pointer
     Q={x:Mx[0][0]*E.x+Mx[0][1]*E.y+Mx[0][2]*E.z,y:Mx[1][0]*E.x+Mx[1][1]*E.y+Mx[1][2]*E.z,z:Mx[2][0]*E.x+Mx[2][1]*E.y+Mx[2][2]*E.z,pw:HL.power||20,k:Math.min(1,hk)};
     const pw=Q.pw,far=Q.z*Math.tan(2*Math.acos(Math.pow(.02,1/pw)));Q.far=far*far;   // beyond this it lifts nothing
     if(Math.max(0,Math.abs(Q.x)-Wd/2)**2+Math.max(0,Math.abs(Q.y)-Hd/2)**2>Q.far)Q=null}   // pointer nowhere near this card
    const key=[Pl.x,Pl.y,Pl.z,D.x,D.y].map(v=>Math.round(v/S)).join(',');   // redrawn when the light moves about one art pixel
-   if(key!==V.key){V.key=key;paint(V,{pt:true,P:Pl,D,S,Q},0)}
+   if(key!==V.key&&(near||spare-->0)){V.key=key;paint(V,{pt:true,P:Pl,D,S,Q},0)}
    continue}
   const C=V.P.C,cx=r.left+r.width/2,cy=r.top+r.height/2,off=C.lightOffset||[0,0];
   const Ls=norm(lit.x+off[0]-cx,lit.y+off[1]-cy,C.lightHeight);   // the light on screen
-  const M=frameOf(V.el,KIND[V.kind].stop),L={x:M[0][0]*Ls.x+M[0][1]*Ls.y+M[0][2]*Ls.z,y:M[1][0]*Ls.x+M[1][1]*Ls.y+M[1][2]*Ls.z,z:M[2][0]*Ls.x+M[2][1]*Ls.y+M[2][2]*Ls.z};   // turned into the picture's own frame
+  const M=near||V.kind==='weapon'?frameOf(V.el,KIND[V.kind].stop):ID3,L={x:M[0][0]*Ls.x+M[0][1]*Ls.y+M[0][2]*Ls.z,y:M[1][0]*Ls.x+M[1][1]*Ls.y+M[1][2]*Ls.z,z:M[2][0]*Ls.x+M[2][1]*Ls.y+M[2][2]*Ls.z};   // turned into the picture's own frame
   const q=V.kind==='aug'?40:60,key=Math.round(L.x*q)+','+Math.round(L.y*q)+','+Math.round(L.z*q)+','+Math.round(Ls.z*q);
-  if(key!==V.key){V.key=key;paint(V,L,Ls.z)}
+  if(key!==V.key&&(near||spare-->0)){V.key=key;paint(V,L,Ls.z)}
   if(V.box){if(!boxes.has(V.box))boxes.set(V.box,Ls)}
   else if(V.sh){const S=C.shadow||{},o=S.offset||0,u=r.width/V.P.w;   // a hard shadow one art pixel away from the light, on the card
    const sx=Math.round(Math.max(-o,Math.min(o,-Ls.x*o/Math.max(.35,Ls.z)*1.2)))*u,sy=Math.round(Math.max(-o,Math.min(o,-Ls.y*o/Math.max(.35,Ls.z)*1.2)))*u;

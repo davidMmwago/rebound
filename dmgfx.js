@@ -27,36 +27,39 @@ text=function(S,x,y,v,kind){
 /* ---- your ball's wall bounces: screen shake and a burst of particles (David, 5 Dec 2026) ----
    How hard a bounce is (0 to 1) comes from rules.feel.bounceShake: 0 below speedFrom (Speed) and sizeFrom (ball radius), 1 at speedFull /
    sizeFull and above; speed and size each give a value and the bigger one counts.
-   Shake: max x that, real fights only, not above maxGameSpeed x, not on reduced-motion devices.
+   Shake: max x that, real fights and the shop's warm-up fight, not above maxGameSpeed x, not on reduced-motion devices.
    Particles (rules.feel.bounceParticles): a puff of pixels (pixelSize art pixels each) off the wall in your ball's colour and white, from min to max pixels, faster,
    longer-lived and wider-spread the harder the bounce; above flashFrom it also flashes a ring on the wall. */
 function bounceK(b){const B=RULES.feel.bounceShake;if(!B)return 0;const sp=Math.max(b.spd||0,Math.hypot(b.vx||0,b.vy||0)),r=b.r||0;
  return Math.max(clamp((sp-B.speedFrom)/(B.speedFull-B.speedFrom),0,1),clamp((r-B.sizeFrom)/(B.sizeFull-B.sizeFrom),0,1))}
 const coreBounce=bounceEvent;
-bounceEvent=function(S,b){
- coreBounce(S,b);
- if(!H||!S.juice||S.demo||S.preview||!(b.player||b.twin))return;
+function yourBounceLook(S,b){
+ if(!H||!(S.juice||S.preview)||!(b.player||b.twin))return;   // real fights, the shop's warm-up fight and the title demo (David 12-05)
  const B=RULES.feel.bounceShake,BP=RULES.feel.bounceParticles,k=bounceK(b);
  bounceShake(B,k,1);
  if(BP&&BP.enabled!==false)bouncePuff(b,k,BP,false);
-};
+}
+bounceEvent=function(S,b){coreBounce(S,b);yourBounceLook(S,b)};
 function bounceShake(B,k,x){if(B&&B.enabled!==false&&k>0&&x>0&&!H.reduce()&&H.speed()<=(B.maxGameSpeed||4))H.shake(B.max*k*x)}
 /* Every other ball's wall bounces (5 Dec 2026, David: bosses, and a subtle puff on every ball's bounce):
    enemies and bosses through core's onEnemyWall event. A boss bounces like your ball does: shake (times bounceShake.bosses) and a puff
    scaled by its size or speed; a boss too small or slow for that, and every other enemy, gets the subtle puff (bounceParticles.others pixels). */
 const coreFire=fire;
+function enemyBounceLook(S,b){if(!H||!(S.juice||S.preview))return;const BP=RULES.feel.bounceParticles,B=RULES.feel.bounceShake,k=b.boss?bounceK(b):0;
+ if(k>0)bounceShake(B,k,B&&B.bosses!=null?B.bosses:1);
+ if(BP&&BP.enabled!==false)bouncePuff(b,k,BP,!(k>0))}
 fire=function(S,hook,x){
  const r=coreFire(S,hook,x);
- if(hook==='onEnemyWall'&&x&&x.ball&&H&&S.juice&&!S.demo&&!S.preview){const b=x.ball,BP=RULES.feel.bounceParticles,B=RULES.feel.bounceShake,k=b.boss?bounceK(b):0;
-  if(k>0)bounceShake(B,k,B&&B.bosses!=null?B.bosses:1);
-  if(BP&&BP.enabled!==false)bouncePuff(b,k,BP,!(k>0))}
+ if(hook==='onEnemyWall'&&x&&x.ball)enemyBounceLook(S,x.ball);
  return r};
+/* The warm-up fight's bounces (core's wallLook, which triggers nothing there): the same look as in a real fight. Minis are watched below. */
+wallLook=function(S,b){if(b.player||b.twin)yourBounceLook(S,b);else if(b.team===1)enemyBounceLook(S,b)};
 /* Earthquake (5 Dec 2026): its quake also throws a big burst of pixels off the wall it hit, in the quake colour, your ball's colour and white,
    with a ring (bounceParticles.quake pixels). Its shake is the augment's own shake value. */
 const coreFx=fx;
 fx=function(S,e){
  coreFx(S,e);
- if(e&&e.k==='quake'&&H&&S.vis&&S.juice&&!S.demo&&!S.preview){const BP=RULES.feel.bounceParticles;if(BP&&BP.enabled!==false&&BP.quake>0)quakePuff(S,e,BP)}
+ if(e&&e.k==='quake'&&H&&S.vis&&(S.juice||S.preview)){const BP=RULES.feel.bounceParticles;if(BP&&BP.enabled!==false&&BP.quake>0)quakePuff(S,e,BP)}
 };
 function quakePuff(S,e,BP){
  const AW=H.AW,AH=H.AH,nx=e.x<=0?1:e.x>=AW?-1:0,ny=e.y<=0?1:e.y>=AH?-1:0,base=Math.atan2(ny||(nx?0:1),nx),pl=S.player;
@@ -117,7 +120,10 @@ function ownsFlair(S){
  for(const a of run.augs){if(a.id==='spindoc')spin=true;const d=DATA.augments[a.id];if(a.unc&&d&&(d.tags||[]).includes('crit'))snap=true}
  return{spin,snap};
 }
-function sizeFor(v,t){if(!opt.size||!t||!(t.maxhp>0))return 1;return .8+1.2*Math.sqrt(clamp(v/t.maxhp,0,1))}
+/* Size by damage: .8 to 2 times (against the ball's Max HP). Crits grow less (critGrow): David 12-05 asked for the biggest crits about half
+   as big, so a crit of a whole Max HP (with the huge-crit boost) tops out at about half its old size (34.5 -> 17.2 px at 100%); small crits shrink only a little (2% of Max HP: 14.5 -> 12.4). */
+const CRIT_GROW=1/6;
+function sizeFor(v,t,crit){if(!opt.size||!t||!(t.maxhp>0))return 1;return .8+1.2*(crit?CRIT_GROW:1)*Math.sqrt(clamp(v/t.maxhp,0,1))}
 function colourFor(f,crit){
  if(crit)return GOLD;
  const DT=H.DT;
@@ -139,12 +145,12 @@ function take(S,f,o){
  const dot=opt.dotTrack&&DOT.has(f.kind)&&!!t;
  if((opt.stack||dot)&&!crit&&t){const win=dot?DOT_GAP:DOT.has(f.kind)?0.7:.35;
   for(let i=nums.length-1;i>=0;i--){const n=nums[i];if(n.t===t&&n.key===key&&!n.crit&&T-n.lastAdd<win&&n.a<n.life-.12){
-   n.v+=f.v;n.s=(heal?'+':'')+H.fmt(n.v);n.lastAdd=T;n.kick=n.a;n.stackN++;n.life=Math.max(n.life,n.a+(n.dot?DOT_HOLD:.6));if(!n.dot)n.sz=sizeFor(n.v,t);
+   n.v+=f.v;n.s=(heal?'+':'')+H.fmt(n.v);n.lastAdd=T;n.kick=n.a;n.stackN++;n.life=Math.max(n.life,n.a+(n.dot?DOT_HOLD:.6));if(!n.dot)n.sz=sizeFor(n.v,t,n.crit);
    if(t.alive){n.tx=t.x}return true}}}
  const flair=ownsFlair(S),hugeHit=crit&&opt.huge&&t&&t.maxhp>0&&f.v/t.maxhp>=opt.hugePct/100;
  const base=crit?15:DOT.has(f.kind)?8.5:11;
  const n={x:f.x+(Math.random()-.5)*14,y:f.y-2,tx:null,vx:(Math.random()-.5)*36,vy:-78,v:f.v,s:(heal?'+':'')+H.fmt(f.v)+(crit?'!':''),kind:f.kind,key,t,crit,
-  col:colourFor(f,crit),z:base,sz:sizeFor(f.v,t),a:0,life:crit?(opt.critStyle?0.95:.7):(opt.pop?0.8:.7),kick:-1,lastAdd:T,stackN:1,
+  col:colourFor(f,crit),z:base,sz:sizeFor(f.v,t,crit),a:0,life:crit?(opt.critStyle?0.95:.7):(opt.pop?0.8:.7),kick:-1,lastAdd:T,stackN:1,
   huge:hugeHit,spin:crit&&opt.flair&&(o.spin||opt.forceSpin||flair.spin),snap:crit&&opt.flair&&(o.snap||opt.forceSnap||flair.snap),cap:o.cap||null,
   dot,ox:(Math.random()-.5)*12,bump:0,lx:f.x,ly:f.y+(t?t.r:0)};
  if(dot){n.sz=1;n.life=DOT_HOLD+.2;n.side=DOT_SIDE[f.kind]||1}   // Poison, Burn, Siphon: one running total per ball, beside it
@@ -154,7 +160,7 @@ function take(S,f,o){
  nums.push(n);if(nums.length>80)nums.splice(0,nums.length-80);
  if(crit){
   if(opt.sparks)burst(f.x,f.y+(t?t.r*.6:0),n.huge?20:11,n.huge);
-  if(n.huge&&!S.demo&&!S.preview&&!H.reduce())H.shake(3.2);
+  if(n.huge&&!H.reduce())H.shake(3.2);
  }
  return true;
 }
@@ -177,7 +183,7 @@ function draw(ctx,dt,S){
  if(!H)return;
  clock+=dt;
  const AW=H.AW,AH=H.AH,PX=H.PXL||1,INK=H.INK,red=H.reduce(),us=opt.scale/100;
- {const BP=RULES.feel.bounceParticles;if(S&&S.balls&&S.juice&&!S.demo&&!S.preview&&BP&&BP.enabled!==false&&BP.others>0)watchMinis(S,BP)}
+ {const BP=RULES.feel.bounceParticles;if(S&&S.balls&&(S.juice||S.preview)&&BP&&BP.enabled!==false&&BP.others>0)watchMinis(S,BP)}
  // sparks: square pixels with a little gravity
  for(let i=sparks.length-1;i>=0;i--){const p=sparks[i];p.l-=dt;if(p.l<=0){sparks.splice(i,1);continue}
   p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.93;p.vy=p.vy*.93+260*(p.g==null?1:p.g)*dt;ctx.globalAlpha=Math.min(1,p.l/p.m*1.6)*(p.al||1);ctx.fillStyle=p.c;
