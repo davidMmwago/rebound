@@ -581,9 +581,7 @@ function setupBallView(){
 function drawBallView(dt){
  if(!BV)return;const{c,g,b,ox,oy,w}=BV;if(!c.isConnected){BV=null;return}
  for(const v of b.ws)if(v.type!=='bow')v.ang+=v.spin*v.dir*dt;   // turning at your Spin, as in the fight
- let t={x:-AW*.4,y:-AH*.6};   // no mouse: top left, as in the arena
- if(mouseAt){const R=c.getBoundingClientRect();if(R.width)t={x:ox+(mouseAt.x-R.left)/R.width*w,y:oy+(mouseAt.y-R.top)/R.height*w}}   // the mouse, seen through the window at the window's scale
- const k=1-Math.exp(-dt*(BL.lightEase||3));BV.L.x+=(t.x-BV.L.x)*k;BV.L.y+=(t.y-BV.L.y)*k;
+ {const p=MouseLight.get(),R=c.getBoundingClientRect();if(p&&R.width){BV.L.x=ox+(p.x-R.left)/R.width*w;BV.L.y=oy+(p.y-R.top)/R.height*w}}   // the shared mouse light, seen through the window at the window's scale
  const s=c.width/w,A=TH.arena,S={balls:[b],marks:[],t:BV.t+=dt},keep=[ctx,lightAt,frameL,dimNow,viewK];
  ctx=g;lightAt=BV.L;frameL=[];dimNow=0;viewK=s;b._lf=-1;   // the arena's drawing code, pointed at this window for a moment
  try{
@@ -887,7 +885,9 @@ function typeSheet(){
  let i=0,c=0,acc=0,count=0,last=performance.now(),raf=0;
  const stop=()=>{cancelAnimationFrame(raf);document.removeEventListener('pointerdown',skip,true);typer=null};
  const finish=()=>{stop();nodes.forEach(x=>x.n.nodeValue=x.t);rows.forEach(r=>r.classList.remove('tw-hide'))};
- const skip=e=>{if(!(e.target.closest&&e.target.closest('button,summary')))finish()};   // any click except a button shows it all
+ const skip=e=>{if(e.target.closest&&e.target.closest('button,summary'))return;finish();   // any click except a button shows it all,
+  const end=[...rows].pop()||nodes[nodes.length-1].n.parentElement;   // and scrolls down to where it ends (David, 12-05)
+  if(end&&end.scrollIntoView)requestAnimationFrame(()=>end.scrollIntoView({block:'end',behavior:'smooth'}))};
  const tick=now=>{acc+=Math.min(.1,(now-last)/1000)*TW.charsPerSecond*(TW.scaleWithSpeed===false?1:G.speed);last=now;   // faster at 2x, 4x, 8x game speed
   while(acc>=1&&i<nodes.length){const x=nodes[i];if(x.row)x.row.classList.remove('tw-hide');c++;x.n.nodeValue=x.t.slice(0,c);acc--;
    if(++count%TW.soundEvery===0&&x.t[c-1]!==' ')play('type');
@@ -1608,11 +1608,24 @@ function rollBall(b){
  return b.rot}
 function mixHex(a,b,t){const h=x=>{x=String(x);const r=/rgba?\(([^)]+)\)/.exec(x);if(r)return r[1].split(',').slice(0,3).map(Number);x=x.replace('#','');return[0,2,4].map(i=>parseInt(x.substr(i,2),16))},A=h(a),B=h(b);return'rgb('+A.map((v,i)=>Math.round(v+(B[i]-v)*t)).join(',')+')'}
 function shades(col){return SHADES[col]||(SHADES[col]={dark:mixHex(col,'#140a1e',.45),mid:mixHex(col,'#140a1e',.18),base:col,lit:mixHex(col,'#ffffff',.3),band:mixHex(col,'#ffffff',.55)})}
-let lightPt=null,lightAt={x:-AW*.4,y:-AH*.6};   // lightPt: where the mouse is, in arena units; lightAt eases toward it
-let mouseAt=null;   // the mouse on the page (client px), for the your-ball window's light
-document.addEventListener('pointermove',e=>{if(e.pointerType==='touch'||!BL.mouseLight)return;mouseAt={x:e.clientX,y:e.clientY};const r=cv.getBoundingClientRect();if(!r.width)return;lightPt={x:(e.clientX-r.left)/r.width*AW,y:(e.clientY-r.top)/r.height*AH}});
-document.documentElement.addEventListener('pointerleave',()=>{lightPt=null;mouseAt=null});
-function stepLight(dt){const t=lightPt||{x:-AW*.4,y:-AH*.6},k=1-Math.exp(-dt*(BL.lightEase||3));lightAt.x+=(t.x-lightAt.x)*k;lightAt.y+=(t.y-lightAt.y)*k}   // eases toward the mouse
+let lightAt={x:-AW*.4,y:-AH*.6};   // where the mouse light is, in arena units (from MouseLight, below)
+/* The mouse light's spot on the page, shared by the arena, the your-ball window and the weapon pictures (wlight.js), so they all move together.
+   It follows the pointer on a critically damped spring (ballLook.lightSmooth seconds, 0.05): it keeps up closely, starts and stops without
+   jumps, and never overshoots, and pointer events arriving unevenly between frames are smoothed out. It runs on real time, so it keeps moving
+   during impact frames, pauses and any game speed. With no mouse it glides (lightHomeSmooth, slower) to above the arena's top left corner. */
+const MouseLight=(()=>{let tgt=null,pos=null,lastT=0;const vel={x:0,y:0};
+ document.addEventListener('pointermove',e=>{if(e.pointerType==='touch'||!BL.mouseLight)return;tgt={x:e.clientX,y:e.clientY}},{passive:true});
+ document.documentElement.addEventListener('pointerleave',()=>{tgt=null});
+ const home=()=>{const r=cv.getBoundingClientRect();return{x:r.left-.4*r.width,y:r.top-.6*r.height}};
+ function step(ts){   // once per animation frame (ts: the frame's timestamp; a second call in the same frame changes nothing)
+  if(pos&&ts===lastT)return pos;const dt=lastT?Math.max(0,Math.min(.05,(ts-lastT)/1000)):0;lastT=ts;
+  const t=tgt||home();if(!pos){pos={x:t.x,y:t.y};return pos}
+  const T=Math.max(.005,tgt?(BL.lightSmooth==null?.05:BL.lightSmooth):(BL.lightHomeSmooth||.35)),w=2/T,x=w*dt,ex=1/(1+x+.48*x*x+.235*x*x*x);
+  for(const k of ['x','y']){const ch=pos[k]-t[k],tmp=(vel[k]+w*ch)*dt;vel[k]=(vel[k]-w*tmp)*ex;pos[k]=t[k]+(ch+tmp)*ex}
+  return pos}
+ return{step,get:()=>pos,on:()=>!!tgt}})();
+window.MouseLight=MouseLight;
+function stepLight(ts){const p=MouseLight.step(ts),r=cv.getBoundingClientRect();if(!p||!r.width)return;lightAt.x=(p.x-r.left)/r.width*AW;lightAt.y=(p.y-r.top)/r.height*AH}   // the shared spot, in arena units
 /* The light hangs lightHeight above the table, so a ball right under the mouse is lit from straight above (centred highlight, shadow underneath)
    and the lighting turns smoothly as the mouse passes over a ball instead of flipping. Returns the sideways part of the light direction (length 0 to 1). */
 function lightDir(b){const dx=lightAt.x-b.x,dy=lightAt.y-b.y,h=BL.lightHeight||120,d=Math.hypot(dx,dy,h);return{x:dx/d,y:dy/d}}
@@ -1741,7 +1754,7 @@ function draw(dt){
  const pl=S.player;
  if(pl.alive&&pl.spd>330){trail.push({x:pl.x,y:pl.y});if(trail.length>12)trail.shift();trail.forEach((q,i)=>{if(PXL){const k=new Set();pxDisc(k,q.x,q.y,pl.r*(i/12));pxFill(k,1,rgba(pl.col,i/12*.25))}else{ctx.beginPath();ctx.arc(q.x,q.y,pl.r*(i/12),0,TAU);ctx.fillStyle=rgba(pl.col,i/12*.25);ctx.fill()}})}else if(trail.length)trail.shift();
  for(const b of S.balls)if(b.alive&&b.healT&&b.healT.alive){ctx.lineWidth=2;ctx.strokeStyle=rgba(DT.heal,.6);ctx.beginPath();ctx.moveTo(b.x,b.y);ctx.lineTo(b.healT.x,b.healT.y);ctx.stroke()}
- drawArenaRules(S);stepLight(dt);frameLights(S,dt);
+ drawArenaRules(S);frameLights(S,dt);
  for(const b of S.balls)if(b.alive)b._sh=ballShape(b,dt);
  if(PXL)pixelPass(S,dt);   // shadows and ball bodies as hard-edged pixel art
  else{drawShadows(S,ctx);for(const b of S.balls)if(b.alive&&!IMG['ball.'+b.kind])drawBody(b,dt,ctx,b._sh)}
@@ -1813,6 +1826,7 @@ function frame(ts){
   if(G.phase==='title'&&S.done){G.demoWait+=dt;if(G.demoWait>1.6){G.demoWait=0;startDemo()}}
  }
  Impact.tick(performance.now());holdTick(performance.now());
+ stepLight(ts);   // the mouse light moves on real time, also during impact frames and pauses
  {const t0=performance.now();draw(G.hold>0?0:dt);watchFrame(performance.now()-t0,dt)}Impact.draw();drawBallView(dt);liveDom();
  requestAnimationFrame(frame);
 }
