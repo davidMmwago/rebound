@@ -216,7 +216,7 @@ let achToasts=[];
 function achToast(d){
  if(U.toast)return U.toast(d);   // headless tests
  let box=document.getElementById('ach-toasts');if(!box){box=document.createElement('div');box.id='ach-toasts';box.setAttribute('role','status');box.setAttribute('aria-live','polite');document.body.appendChild(box)}
- const el=document.createElement('button');el.className='ach-toast';el.dataset.act='ach';
+ const el=document.createElement('button');el.className='ach-toast';el.dataset.act='ach';el.dataset.id=d.id;   // clicking it opens the panel at this achievement
  el.innerHTML=`${ACH_ICON}<span><small>${esc(TX.achUnlocked)}</small><b>${esc(d.name)}</b></span>`;
  box.appendChild(el);requestAnimationFrame(()=>el.classList.add('in'));
  setTimeout(()=>{el.classList.remove('in');setTimeout(()=>el.remove(),400)},4200);
@@ -235,14 +235,27 @@ function achSetup(){
  G.achTab=G.achTab||'all';achEvaluate(true);achBadge();
 }
 function achBadge(){const n=$('#ach-n');if(!n)return;const c=achCounts();n.textContent=c.done+'/'+c.total}
-function openAch(){
- if(G.settingsOpen)closeSettings();
- G.achOpen=true;G.achPaused=G.phase==='fight'&&!G.paused;if(G.achPaused){G.paused=true;renderCtl()}
- if(G.run&&G.phase==='fight'&&G.S)achMeasure(G.run,G.S);else if(G.run)achMeasure(G.run,null);
+/* openAch(id): from a toast. Shows that achievement's row (switching to the All tab if the current tab hides it), scrolled to the middle and flashing. */
+function openAch(id){
+ const d=id&&ACH_DEF.find(x=>x.id===id);G.achHit=d?d.id:null;
+ if(d&&(G.achTab==='unlocks'||G.achTab==='left'&&ACH_DONE&&ACH_DONE.has(d.id)||G.achTab==='done'&&!(ACH_DONE&&ACH_DONE.has(d.id))))G.achTab='all';
+ const was=G.achOpen;
+ if(!was){
+  if(G.settingsOpen)closeSettings();
+  G.achOpen=true;G.achPaused=G.phase==='fight'&&!G.paused;if(G.achPaused){G.paused=true;renderCtl()}
+  if(G.run&&G.phase==='fight'&&G.S)achMeasure(G.run,G.S);else if(G.run)achMeasure(G.run,null);
+ }
  renderAch();$('#achpanel').hidden=false;const c=$('#achpanel [data-act="ach-close"]');if(c)c.focus({preventScroll:true});
+ if(d)achScrollTo(d.id,was);
+}
+function achScrollTo(id,smooth){
+ const l=$('#achpanel .ach-list'),row=l&&l.querySelector(`li[data-id="${CSS.escape(id)}"]`);if(!row)return;
+ const lr=l.getBoundingClientRect(),rr=row.getBoundingClientRect(),top=l.scrollTop+(rr.top-lr.top)-(l.clientHeight-rr.height)/2;
+ const calm=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+ l.scrollTo({top:Math.max(0,top),behavior:smooth&&!calm?'smooth':'auto'});
 }
 function closeAch(){
- G.achOpen=false;$('#achpanel').hidden=true;
+ G.achOpen=false;G.achHit=null;$('#achpanel').hidden=true;
  if(G.achPaused&&G.phase==='fight'){G.paused=false;renderCtl()}G.achPaused=false;
  const b=$('#ach-btn');if(b)b.focus({preventScroll:true});
 }
@@ -286,7 +299,7 @@ function renderAch(){
     bar=`<div class="ach-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${p.need}" aria-valuenow="${have}"><i style="width:${pct.toFixed(1)}%"></i>${lv!=null&&lv>0?`<u style="width:${lp.toFixed(1)}%"></u>`:''}</div>
      <div class="ach-num"><span>${esc(achFmt(have))} / ${esc(achFmt(p.need))}</span></div>`}
    const note=!done&&first?`<div class="ach-when redo">${esc(TX.achRedo)}</div>`:'';   // earned before, then an update added more to do
-   rows+=`<li class="ach${done?' done':''}${hide?' secret':''}">${done?ACH_ICON:ACH_SIL}<div class="ach-body"><div class="ach-top"><b>${esc(name)}</b></div><p>${esc(text)}</p>${bar}${note}</div></li>`}
+   rows+=`<li class="ach${done?' done':''}${hide?' secret':''}${d.id===G.achHit?' hit':''}" data-id="${esc(d.id)}">${done?ACH_ICON:ACH_SIL}<div class="ach-body"><div class="ach-top"><b>${esc(name)}</b></div><p>${esc(text)}</p>${bar}${note}</div></li>`}
   if(rows)h+=`<h4 class="set-sub">${esc(ACH_GROUPS[g]||g)} <span>${gd}/${list.length}</span></h4><ul>${rows}</ul>`}
  h+=`</div><div class="row end"><button class="go back" data-act="ach-close">${esc(TX.achClose)}</button></div></div>`;
  m.innerHTML=h;const l=m.querySelector('.ach-list');if(l)l.scrollTop=keepScroll;

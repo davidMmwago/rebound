@@ -2,18 +2,21 @@
 /* Rebound: damage-number and crit effects.
    Loads after core.js and before ui.js. ui.js hands its drawing helpers over with DmgFX.init(), passes each damage number from the
    simulation to DmgFX.take() and calls DmgFX.draw() at the end of the arena drawing. Nothing here changes the fight's results.
-   The crit hit stop length is rules.feel.critHitStop in game-data.json. */
+   The crit hit stop length is rules.feel.critHitStop in game-data.json. The switch panel lives in the trial build
+   (staging/dmgfx-follow-2026-12-05); this file has David's settings fixed below. */
 window.DmgFX=(function(){
-/* The look (David's picks, 4 Dec 2026). Switch an effect on or off here; the ones that are off stay in the code below.
-   size: bigger hits get bigger numbers (against the ball's Max HP). pop: numbers start big, snap down, drift up and fade. colour: colour by
-   source, Mini hits in the Mini's colour. stack: quick hits on one ball add up into one number with a ×hits tag. critStyle: gold crit numbers
-   with a star burst. critShake: crit numbers flash white and shake. sparks: gold pixels burst from a crit. flair: Spin Doctor crits spin,
-   Bolt Cutter crits get a snap slash. huge: crits worth hugePct% of Max HP or more shake the screen and stay up longer. combo: crits in a
-   row (each within 1.5 s) count up at the bottom left. scale: number size in %. */
-const opt=Object.freeze({on:true,size:true,pop:true,colour:true,stack:true,critStyle:false,critShake:true,sparks:false,flair:false,
- huge:true,hugePct:25,combo:true,scale:100});
+/* The look (David's settings, 5 Dec 2026). Switch an effect on or off here; the ones that are off stay in the code below.
+   size: bigger hits get bigger numbers (against the ball's Max HP). pop: numbers start big, snap down, rise and fade. colour: colour by source,
+   Mini hits in the Mini's colour. stack: quick hits on one ball add up into one number with a ×hits tag. font: Alpha Beta (the cards' font)
+   instead of Pixel Game. follow: numbers rise from just above the ball they hit and move with it. dotTrack: one running Poison / Burn total
+   beside each ball. spread: numbers never overlap (older ones are pushed up). critStyle: gold crit numbers with a star burst. critShake: crit
+   numbers flash white and shake. sparks: gold pixels burst from a crit. flair: Spin Doctor crits spin, Bolt Cutter crits get a snap slash.
+   huge: crits worth hugePct% of Max HP or more shake the screen and stay up longer. combo: crits in a row (each within 1.5 s) count up at the
+   bottom left. scale: number size in %. */
+const opt=Object.freeze({on:true,size:true,pop:true,colour:true,stack:true,font:true,follow:true,dotTrack:true,spread:true,
+ critStyle:false,critShake:true,sparks:true,flair:false,forceSpin:false,forceSnap:false,huge:true,hugePct:25,combo:true,scale:100});
 
-/* ---- hook into core.js (a global there): which ball a number belongs to ---- */
+/* ---- hooks into core.js (globals there): which ball a number belongs to, and the crit test switch ---- */
 const coreText=text;
 text=function(S,x,y,v,kind){
  const n=S.texts.length;coreText(S,x,y,v,kind);
@@ -21,10 +24,38 @@ text=function(S,x,y,v,kind){
   for(const b of S.balls)if(Math.abs(b.x-x)<.01&&Math.abs(b.y-b.r-y)<.01){f.t=b;break}
   if(f.key==='src:miniyou'&&S.myBall)f.by=S.myBall}
 };
+/* ---- your ball's wall bounces: screen shake and a burst of particles (David, 5 Dec 2026) ----
+   How hard a bounce is (0 to 1) comes from rules.feel.bounceShake: 0 below speedFrom (Speed) and sizeFrom (ball radius), 1 at speedFull /
+   sizeFull and above; speed and size each give a value and the bigger one counts.
+   Shake: max x that, real fights only, not above maxGameSpeed x, not on reduced-motion devices.
+   Particles (rules.feel.bounceParticles): a puff of pixels (pixelSize art pixels each) off the wall in your ball's colour and white, from min to max pixels, faster,
+   longer-lived and wider-spread the harder the bounce; above flashFrom it also flashes a ring on the wall. */
+function bounceK(b){const B=RULES.feel.bounceShake;if(!B)return 0;const sp=Math.max(b.spd||0,Math.hypot(b.vx||0,b.vy||0)),r=b.r||0;
+ return Math.max(clamp((sp-B.speedFrom)/(B.speedFull-B.speedFrom),0,1),clamp((r-B.sizeFrom)/(B.sizeFull-B.sizeFrom),0,1))}
+const coreBounce=bounceEvent;
+bounceEvent=function(S,b){
+ coreBounce(S,b);
+ if(!H||!S.juice||S.demo||S.preview||!(b.player||b.twin))return;
+ const B=RULES.feel.bounceShake,BP=RULES.feel.bounceParticles,k=bounceK(b);
+ if(B&&B.enabled!==false&&k>0&&!H.reduce()&&H.speed()<=(B.maxGameSpeed||4))H.shake(B.max*k);
+ if(BP&&BP.enabled!==false)bouncePuff(b,k,BP);
+};
+function bouncePuff(b,k,BP){
+ const AW=H.AW,AH=H.AH,e=1.5;let nx=0,ny=0;
+ if(b.x<=b.r+e)nx=1;else if(b.x>=AW-b.r-e)nx=-1;
+ if(b.y<=b.r+e)ny=1;else if(b.y>=AH-b.r-e)ny=-1;
+ if(!nx&&!ny)return;
+ const n=Math.round(BP.min+(BP.max-BP.min)*k),cx=b.x-nx*b.r,cy=b.y-ny*b.r,base=Math.atan2(ny,nx),spread=.7+.8*k;
+ const cols=[b.col||'#ffffff',b.col||'#ffffff','#ffffff',H.chalk];
+ for(let i=0;i<n;i++){const a=base+(Math.random()-.5)*2*spread,v=(50+170*k)*(.5+Math.random()*.8),l=(.2+.3*k)*(.6+Math.random()*.6);
+  sparks.push({x:cx+(Math.random()-.5)*b.r*.8*Math.abs(ny),y:cy+(Math.random()-.5)*b.r*.8*Math.abs(nx),vx:Math.cos(a)*v,vy:Math.sin(a)*v,l,m:l,c:cols[i%cols.length],n:1,s:(H.PXL||1)*(BP.pixelSize||1),g:.4})}
+ if(sparks.length>420)sparks.splice(0,sparks.length-420);
+ if(k>=BP.flashFrom)rings.push({x:cx,y:cy,r:b.r*(1.3+1.1*k),c:b.col||'#ffffff',l:.22+.12*k,m:.22+.12*k});
+}
 
 /* ---- drawing state ---- */
 let H=null;            // helpers from ui.js
-let nums=[],sparks=[],combo={n:0,last:-9,kick:-9};
+let nums=[],sparks=[],rings=[],combo={n:0,last:-9,kick:-9};
 let clock=0;           // real seconds, for stacking windows and the combo
 const now=()=>performance.now()/1000;
 const TAU=Math.PI*2,GOLD='#ffd23f',GOLD_HI='#fff4b0',GOLD_LO='#ff9f1c';
@@ -33,7 +64,7 @@ const DOT=new Set(['poison','burn','siphon']);
 const group=k=>k==='weapon'||k==='proj'||k==='body'||k==='aoe'||k==='mini'?'hit':k;
 
 function init(h){H=h}
-function clear(){nums=[];sparks=[];combo={n:0,last:-9,kick:-9}}
+function clear(){nums=[];sparks=[];rings=[];combo={n:0,last:-9,kick:-9}}
 
 function ownsFlair(S){
  const run=S&&S.run;if(!run||!run.augs)return{spin:false,snap:false};
@@ -52,22 +83,26 @@ function colourFor(f,crit){
 function nearestMini(S,f){if(!S||!f.t)return null;let best=null,bd=1e9;for(const b of S.balls){if(!b.alive||b.team!==0||b.player||!b.mini)continue;const d=Math.hypot(b.x-f.t.x,b.y-f.t.y)-b.r-f.t.r;if(d<bd){bd=d;best=b}}return bd<30?best:null}
 
 /* One damage number from the simulation. Returns true: ui.js then skips its own float. */
-function take(S,f){
+function take(S,f,o){
+ o=o||{};
  if(!opt.on)return true;
  const T=now(),crit=f.kind==='crit',t=f.t||null,heal=f.kind==='heal';
  // combo: crits from your side in a row, each within 1.5 s of the last
- if(crit){if(T-combo.last<1.5)combo.n++;else combo.n=1;combo.last=T;combo.kick=T}
+ if(crit&&!o.sample){if(T-combo.last<1.5)combo.n++;else combo.n=1;combo.last=T;combo.kick=T}
  // stacking: rapid hits on the same ball add up into one number
  const key=group(f.kind);
- if(opt.stack&&!crit&&t){const win=DOT.has(f.kind)?0.7:.35;
+ const dot=opt.dotTrack&&DOT.has(f.kind)&&!!t;
+ if((opt.stack||dot)&&!crit&&t){const win=dot?DOT_GAP:DOT.has(f.kind)?0.7:.35;
   for(let i=nums.length-1;i>=0;i--){const n=nums[i];if(n.t===t&&n.key===key&&!n.crit&&T-n.lastAdd<win&&n.a<n.life-.12){
-   n.v+=f.v;n.s=(heal?'+':'')+H.fmt(n.v);n.lastAdd=T;n.kick=n.a;n.stackN++;n.life=Math.max(n.life,n.a+.6);n.sz=sizeFor(n.v,t);
+   n.v+=f.v;n.s=(heal?'+':'')+H.fmt(n.v);n.lastAdd=T;n.kick=n.a;n.stackN++;n.life=Math.max(n.life,n.a+(n.dot?DOT_HOLD:.6));if(!n.dot)n.sz=sizeFor(n.v,t);
    if(t.alive){n.tx=t.x}return true}}}
  const flair=ownsFlair(S),hugeHit=crit&&opt.huge&&t&&t.maxhp>0&&f.v/t.maxhp>=opt.hugePct/100;
  const base=crit?15:DOT.has(f.kind)?8.5:11;
  const n={x:f.x+(Math.random()-.5)*14,y:f.y-2,tx:null,vx:(Math.random()-.5)*36,vy:-78,v:f.v,s:(heal?'+':'')+H.fmt(f.v)+(crit?'!':''),kind:f.kind,key,t,crit,
   col:colourFor(f,crit),z:base,sz:sizeFor(f.v,t),a:0,life:crit?(opt.critStyle?0.95:.7):(opt.pop?0.8:.7),kick:-1,lastAdd:T,stackN:1,
-  huge:hugeHit,spin:crit&&opt.flair&&flair.spin,snap:crit&&opt.flair&&flair.snap,cap:null};
+  huge:hugeHit,spin:crit&&opt.flair&&(o.spin||opt.forceSpin||flair.spin),snap:crit&&opt.flair&&(o.snap||opt.forceSnap||flair.snap),cap:o.cap||null,
+  dot,ox:(Math.random()-.5)*12,bump:0,lx:f.x,ly:f.y+(t?t.r:0)};
+ if(dot){n.sz=1;n.life=DOT_HOLD+.2;n.side=DOT_SIDE[f.kind]||1}   // Poison, Burn, Siphon: one running total per ball, beside it
  if(n.huge){n.life=1.55;n.vy=-60}
  if(!opt.pop)n.life=crit&&opt.critStyle?0.85:.7;
  if(n.cap)n.life=Math.max(n.life,1.2);
@@ -78,6 +113,10 @@ function take(S,f){
  }
  return true;
 }
+/* Following (5 Dec 2026): hit numbers rise from just above the ball they hit and move with it. Poison, Burn and Siphon keep one running
+   total per ball beside it (Poison and Siphon left, Burn right) while the ticks keep coming, fading DOT_HOLD s after the last.
+   No overlap: newest numbers keep their place, older ones are pushed up out of the way (smoothly). */
+const DOT_GAP=1.1,DOT_HOLD=.75,DOT_SIDE={poison:-1,burn:1,siphon:-1};
 function burst(x,y,count,big){
  const cols=[GOLD,GOLD,GOLD_HI,'#ffffff',GOLD_LO];
  for(let i=0;i<count;i++){const a=Math.random()*TAU,v=(big?120:90)+Math.random()*(big?220:140),l=.35+Math.random()*.35;
@@ -95,22 +134,43 @@ function draw(ctx,dt,S){
  const AW=H.AW,AH=H.AH,PX=H.PXL||1,INK=H.INK,red=H.reduce(),us=opt.scale/100;
  // sparks: square pixels with a little gravity
  for(let i=sparks.length-1;i>=0;i--){const p=sparks[i];p.l-=dt;if(p.l<=0){sparks.splice(i,1);continue}
-  p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.93;p.vy=p.vy*.93+260*dt;ctx.globalAlpha=Math.min(1,p.l/p.m*1.6);ctx.fillStyle=p.c;
-  const s=p.n*PX*1.6;ctx.fillRect(Math.floor(p.x/PX)*PX,Math.floor(p.y/PX)*PX,s,s)}
+  p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.93;p.vy=p.vy*.93+260*(p.g==null?1:p.g)*dt;ctx.globalAlpha=Math.min(1,p.l/p.m*1.6);ctx.fillStyle=p.c;
+  const s=p.s||p.n*PX*1.6;ctx.fillRect(Math.floor(p.x/PX)*PX,Math.floor(p.y/PX)*PX,s,s)}
+ for(let i=rings.length-1;i>=0;i--){const g=rings[i];g.l-=dt;if(g.l<=0){rings.splice(i,1);continue}const q=1-g.l/g.m;   // bounce flash: a pixel ring on the wall
+  ctx.globalAlpha=1-q;ctx.strokeStyle=g.c;ctx.lineWidth=Math.max(1,PX*1.4);ctx.beginPath();ctx.arc(g.x,g.y,g.r*(.35+.65*q),0,TAU);ctx.stroke()}
  ctx.globalAlpha=1;ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';
+ // pass 1: age each number, size it, and work out where it wants to be
+ const L=[];
  for(let i=nums.length-1;i>=0;i--){
   const n=nums[i];n.a+=dt;if(n.a>=n.life){nums.splice(i,1);continue}
-  if(opt.pop){n.vy+=120*dt;if(n.vy>-6)n.vy=-6;n.y+=n.vy*dt;n.x+=n.vx*dt;n.vx*=Math.pow(.2,dt);if(n.tx!=null){n.x+=(n.tx-n.x)*Math.min(1,dt*10)}}
-  else n.y-=26*dt;
-  const q=1-n.a/n.life;let alpha=Math.min(1,q*2.2);
   let sc=n.sz;
-  if(opt.pop&&!red)sc*=n.kick>=0?popScale(n.a-n.kick,1.22):popScale(n.a,n.crit&&opt.critStyle?1.6:1.42);
+  if(opt.pop&&!red)sc*=n.kick>=0?popScale(n.a-n.kick,n.dot?1.12:1.22):popScale(n.a,n.crit&&opt.critStyle?1.6:1.42);
   let z=n.z*H.DFS*sc*us;
   if(n.crit&&opt.critStyle)z*=1.2;
   if(n.huge)z*=1.15;
-  ctx.font=z+'px '+H.FONT_D;
-  const w=ctx.measureText(n.s).width;
-  let x=clamp(n.x,w/2+3,AW-w/2-3),y=clamp(n.y,z*.6,AH-z*.6);
+  const font=opt.font?z*.88+'px '+H.FONT_B:z+'px '+H.FONT_D;   // Alpha Beta's digits are taller: 88% matches Pixel Game's digit height
+  ctx.font=font;const tag=n.stackN>1&&opt.stack&&!n.dot?z*.7:0,w=ctx.measureText(n.s).width,h=z*.82;
+  let x,y;
+  if(opt.follow||n.dot){const t=n.t;
+   if(t&&t.alive){n.bx=t.x;n.by=t.y;n.br=t.r}else if(n.bx==null){n.bx=n.lx;n.by=n.ly;n.br=t?t.r:0}
+   if(n.dot){x=n.bx+n.side*(n.br+4+w/2);y=n.by}
+   else{const rise=red||!opt.pop?n.a*26:24*(1-Math.exp(-n.a*3.2))+n.a*6;x=n.bx+n.ox;y=n.by-n.br-h*.5-2-rise}}
+  else{if(opt.pop){n.vy+=120*dt;if(n.vy>-6)n.vy=-6;n.y+=n.vy*dt;n.x+=n.vx*dt;n.vx*=Math.pow(.2,dt);if(n.tx!=null){n.x+=(n.tx-n.x)*Math.min(1,dt*10)}}
+   else n.y-=26*dt;x=n.x;y=n.y}
+  x=clamp(x,(w+tag)/2+3,AW-(w+tag)/2-3);
+  L.push({n,z,w,tag,h,font,x,y});
+ }
+ // pass 2: no overlap. Poison/Burn totals and the newest numbers keep their place; older ones are pushed up above them
+ if(opt.spread){L.sort((p,q)=>(q.n.dot-p.n.dot)||(q.n.lastAdd-p.n.lastAdd));const placed=[];
+  for(const e of L){let y=e.y;const W=e.w+e.tag;
+   if(!e.n.dot)for(let k=0;k<16;k++){const o=placed.find(o=>Math.abs(e.x-o.x)<(W+o.w+o.tag)/2+1&&Math.abs(y-o.y)<(e.h+o.h)/2+.5);if(!o)break;y=o.y-(e.h+o.h)/2-.5}
+   const need=e.y-y;e.n.bump=need>e.n.bump?e.n.bump+(need-e.n.bump)*Math.min(1,dt*22):Math.max(need,e.n.bump-dt*40);
+   if(need-e.n.bump>e.h*.6)e.n.bump=need-e.h*.6;
+   e.y-=e.n.bump;placed.push({x:e.x,y:e.y,w:e.w,tag:e.tag,h:e.h})}}
+ for(const e of L){const n=e.n,z=e.z,w=e.w;ctx.font=e.font;
+  if(n.t&&n.t.alive){n.lx=n.t.x;n.ly=n.t.y}
+  const q=1-n.a/n.life;let alpha=Math.min(1,q*2.2);
+  let x=e.x-e.tag/2,y=clamp(e.y,z*.6,AH-z*.6);
   if(n.crit&&opt.critShake&&!red&&n.a<.16){const k=(1-n.a/.16)*z*.11;x+=(Math.random()-.5)*2*k;y+=(Math.random()-.5)*2*k}
   ctx.save();ctx.globalAlpha=alpha;ctx.translate(x,y);
   if(n.spin&&!red){const p=Math.min(1,n.a/.42),e=1-Math.pow(1-p,3);ctx.rotate((1-e)*TAU*1.5)}
@@ -124,7 +184,7 @@ function draw(ctx,dt,S){
   if(n.kick>=0&&n.a-n.kick<.05&&opt.pop)fill='#ffffff';   // a stacked hit flashes the number white for a moment
   if(n.crit&&opt.critStyle){ctx.fillStyle=INK;ctx.fillText(n.s,z*.06,z*.1);ctx.lineWidth=Math.max(3.4,z*.2)}else ctx.lineWidth=2.6;
   ctx.strokeStyle=INK;ctx.strokeText(n.s,0,0);ctx.fillStyle=fill;ctx.fillText(n.s,0,0);
-  if(n.stackN>1&&opt.stack){ctx.font=Math.max(7,z*.42)+'px '+H.FONT_B;ctx.lineWidth=2;ctx.strokeText('×'+n.stackN,w/2+z*.38,-z*.42);ctx.fillStyle=n.col;ctx.fillText('×'+n.stackN,w/2+z*.38,-z*.42)}
+  if(n.tag){ctx.font=Math.max(7,z*.42)+'px '+H.FONT_B;ctx.lineWidth=2;ctx.strokeText('×'+n.stackN,w/2+z*.38,-z*.42);ctx.fillStyle=n.col;ctx.fillText('×'+n.stackN,w/2+z*.38,-z*.42)}
   // Bolt Cutter: a snap slash across the number
   if(n.snap){const p=Math.min(1,n.a/.07),f=n.a<.07?1:Math.max(0,1-(n.a-.07)/.3),L=(w+z)*.62;
    if(f>0){ctx.globalAlpha=alpha*f;ctx.lineCap='square';const x0=-L,y0=z*.5,x1=-L+2*L*p,y1=z*.5-z*p;

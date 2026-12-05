@@ -542,6 +542,10 @@ html.pxui textarea.code{border-radius:0}
 .ach-top{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
 .ach-top b{font-family:var(--display);font-weight:400;font-size:calc(var(--dpx,32.68px)*.62);line-height:1.05;color:var(--chalk)}
 .ach.done .ach-top b{color:var(--gold)}
+/* The row a clicked toast points to: gold border, blinks a few times (pixel style, no fade) */
+.ach.hit{border-color:var(--gold);animation:achHit .36s steps(1,end) 5}
+@keyframes achHit{0%{box-shadow:0 0 0 3px var(--gold)}50%{box-shadow:none}}
+@media (prefers-reduced-motion:reduce){.ach.hit{animation:none;box-shadow:0 0 0 3px var(--gold)}}
 .ach-body p{margin:0;font-size:var(--bfs,13.333px);color:var(--chalk);overflow-wrap:anywhere}
 .ach-bar{position:relative;height:10px;background:var(--ink);border:2px solid var(--drop);border-radius:99px;overflow:hidden}
 .ach-bar i,.ach-bar u{position:absolute;inset:0 auto 0 0;display:block}

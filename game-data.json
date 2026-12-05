@@ -1,4 +1,5 @@
 {
+  "build": "20261205153500",
   "_about": [
     "Rebound game data. Every number and every sentence the player reads lives in this file.",
     "Safe to edit: any number, any text, any color. Keep the punctuation of the file intact: quotes, commas, brackets.",
@@ -8,7 +9,7 @@
     "You can delete a whole augment, enemy or boss to remove it from the game. Adding a new enemy or boss works from this file alone. Adding a new augment or trophy also needs code.",
     "Keys that start with an underscore are notes for humans and are ignored by the game."
   ],
-  "version": 66,
+  "version": 72,
 
   "rules": {
     "_note": "Distances are in arena units (the arena is 'arena.size' units wide). Speeds are units per second. Spin is radians per second (6.28 is one full turn a second).",
@@ -92,6 +93,10 @@
       "weaponTilt": { "_note": "Not used since 4 Dec 2026: the title screen's weapon cards play weaponHover moves instead of leaning toward the pointer.", "enabled": true, "maxDegrees": 14, "lift": 5, "scale": 1.08 },
       "weaponHover": { "_note": "Title screen weapon cards on hover (David, 12-04): the card glows in the weapon's colour and the weapon does its move (Sword turns and its blade shines, Twin Daggers cross and shine, Spear points up, pokes and its head shines, Hammer points down and slams, Bow turns with an arrow loaded, Fists tilt and shine). bowArrow: 'undrawn' (string straight) or 'drawn' (pulled back); pictures in assets.images.weaponHover. shine: the weapons that get the sweep of light. Angles, timings and colours are in style.css, section 'weapon cards'.", "bowArrow": "undrawn", "shine": ["sword", "daggers", "spear", "fists"] },
       "_stretchNote": "Squash and stretch, drawing only. A ball faster than startSpeed stretches along its path, up to maxStretch (0.22 = 22% longer) at fullSpeed. On a bounce it squashes by up to bounceSquash for bounceSeconds. Balls slower than startSpeed stay round.",
+      "_bounceShakeNote": "Screen shake when your ball bounces off a wall fast or big. No shake below speedFrom (Speed) and sizeFrom (ball radius; base 21); it grows to max at speedFull / sizeFull and stays there. Speed and size each give an amount and the bigger one counts. Not above maxGameSpeed (2x, 4x, 8x) or on reduced-motion devices.",
+      "bounceShake": { "enabled": true, "speedFrom": 330, "speedFull": 700, "sizeFrom": 26, "sizeFull": 42, "max": 10, "maxGameSpeed": 4 },
+      "_bounceParticlesNote": "A puff of pixels off the wall when your ball bounces, in its colour and white. How hard the bounce is comes from bounceShake's speedFrom/speedFull/sizeFrom/sizeFull (0 to 1). Pixels go from min (soft bounce) to max (hard bounce), each pixelSize art pixels square, faster, longer-lived and wider the harder it is. At flashFrom (0 to 1) and above a ring flashes on the wall too.",
+      "bounceParticles": { "enabled": true, "min": 8, "max": 50, "pixelSize": 1, "flashFrom": 0.5 },
       "stretch": { "enabled": true, "startSpeed": 150, "fullSpeed": 650, "maxStretch": 0.22, "bounceSquash": 0.2, "bounceSeconds": 0.12 } }
   },
 

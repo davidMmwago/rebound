@@ -438,9 +438,9 @@ document.addEventListener('click',e=>{
   case'rules-close':closeRules();return;
   case'resume':resumeRun();return;
   case'settings':openSettings();return;
-  case'ach':openAch();return;
+  case'ach':openAch(b.dataset.id);return;
   case'ach-close':closeAch();return;
-  case'ach-tab':G.achTab=b.dataset.v;renderAch();return;
+  case'ach-tab':G.achTab=b.dataset.v;G.achHit=null;renderAch();return;
   case'set-close':closeSettings();return;
   case'set-copy':copyCode();return;
   case'set-check':checkCode();return;
@@ -1413,7 +1413,7 @@ document.addEventListener('change',e=>{
 const DT=TH.damageText,TXT={weapon:DT.hit,proj:DT.hit,body:DT.hit,mini:DT.mini,aoe:DT.area,crit:DT.crit,poison:DT.poison,burn:DT.burn,shock:DT.shock,hurt:DT.hurt,heal:DT.heal,siphon:DT.siphon||DT.heal};
 const INK=TH.arena.outline;
 /* Damage-number and crit effects (dmgfx.js, preview 4 Dec 2026): it gets the drawing helpers it needs from here. */
-if(window.DmgFX)DmgFX.init({AW,AH,get PXL(){return PXL},INK,DT,TXT,DFS,FONT_D,FONT_B,chalk:TH.page.chalk,fmt,S:()=>G.S,reduce:()=>reduce,shake:v=>{shake=Math.min(RULES.feel.maxShake+3,Math.max(shake,v))}});
+if(window.DmgFX)DmgFX.init({AW,AH,get PXL(){return PXL},INK,DT,TXT,DFS,FONT_D,FONT_B,chalk:TH.page.chalk,fmt,S:()=>G.S,speed:()=>G.speed,reduce:()=>reduce,shake:v=>{shake=Math.max(shake,Math.min(v,16))}});
 /* Turns the events the simulation queued this frame into particles, floating numbers and sounds. */
 function drain(S){
  for(const e of S.fx){
