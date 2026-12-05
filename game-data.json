@@ -1,5 +1,5 @@
 {
-  "build": "20261205153500",
+ "build": "20261205170500",
   "_about": [
     "Rebound game data. Every number and every sentence the player reads lives in this file.",
     "Safe to edit: any number, any text, any color. Keep the punctuation of the file intact: quotes, commas, brackets.",
@@ -9,7 +9,7 @@
     "You can delete a whole augment, enemy or boss to remove it from the game. Adding a new enemy or boss works from this file alone. Adding a new augment or trophy also needs code.",
     "Keys that start with an underscore are notes for humans and are ignored by the game."
   ],
-  "version": 72,
+  "version": 75,
 
   "rules": {
     "_note": "Distances are in arena units (the arena is 'arena.size' units wide). Speeds are units per second. Spin is radians per second (6.28 is one full turn a second).",
@@ -91,12 +91,13 @@
       "cardTilt": { "enabled": true, "maxDegrees": 6, "lift": 4, "scale": 1.02 },
       "_weaponTiltNote": "Weapon pick cards: the card stays still and only the weapon picture floats up and leans toward where the pointer is on the card. maxDegrees = lean at the card's edge.",
       "weaponTilt": { "_note": "Not used since 4 Dec 2026: the title screen's weapon cards play weaponHover moves instead of leaning toward the pointer.", "enabled": true, "maxDegrees": 14, "lift": 5, "scale": 1.08 },
-      "weaponHover": { "_note": "Title screen weapon cards on hover (David, 12-04): the card glows in the weapon's colour and the weapon does its move (Sword turns and its blade shines, Twin Daggers cross and shine, Spear points up, pokes and its head shines, Hammer points down and slams, Bow turns with an arrow loaded, Fists tilt and shine). bowArrow: 'undrawn' (string straight) or 'drawn' (pulled back); pictures in assets.images.weaponHover. shine: the weapons that get the sweep of light. Angles, timings and colours are in style.css, section 'weapon cards'.", "bowArrow": "undrawn", "shine": ["sword", "daggers", "spear", "fists"] },
+      "weaponHover": { "_note": "Title screen weapon cards on hover (David, 12-04): the card glows in the weapon's colour and the weapon does its move (Sword turns and its blade shines, Twin Daggers cross and shine, Spear points up, pokes and its head shines, Hammer points down and slams, Bow turns with an arrow loaded, Fists tilt and shine). bowArrow: 'undrawn' (string straight) or 'drawn' (pulled back); pictures in assets.images.weaponHover. shine: the weapons that get the sweep of light. Angles, timings and colours are in style.css, section 'weapon cards'.", "bowArrow": "undrawn", "shine": ["sword", "daggers", "spear", "fists"],
+        "relight": { "_note": "The weapon pictures on these cards are relit by the mouse light, like the balls (wlight.js, David 12-05). The painted pixels keep their pattern: each pixel moves up or down its own colour ramp by as many steps as it is lit more or less than the painting already shows, worked out from the weapon's outline as one smooth shape, so the light stays put while the weapon turns and with the light where the painter put it nothing changes. lightHeight: how high the light is above the page in CSS px (lower = stronger sideways light). lightOffset: where the light sits from the pointer in CSS px, [right, down] (up and to the left, so a weapon under the pointer is lit from the top left, as painted). bevel: over how many art pixels the edges round off. relief: how strongly the edges tilt. paintedLight: the direction the art's own light comes from, [right, down, up]. contrast: how fast the steps come. maxSteps: the most steps a pixel moves. shine: extra steps on metal edges that face the light head on (0 = no glint). ramps: the art's colours from darkest to lightest (steel, wood, gold, brass, bowstring); two colours in one string share a step. A colour in no ramp is mixed toward white or toward shadeTint. shadow: a hard shadow on the card away from the light, offset up to offset CSS px. enabled: false = the plain pictures.", "enabled": true, "lightHeight": 70, "lightOffset": [-50, -70], "bevel": 3, "relief": 3, "paintedLight": [-1, -1, 1.4], "contrast": 2, "maxSteps": 2, "shine": 1, "ramps": [["2b3040", "4a5264", "6f7a8e", "b9c2d0", "f2f5fa", "ffffff"], ["3b2016", "5e3423 623e22", "8a5a32 9a5b3a", "c58b55", "e6b37c"], ["8a5410", "c4861c", "ffd23f", "fff1a8"], ["43260a", "6e4210", "9c6219", "cf922c", "efb94a", "ffe08a", "fff8dc"], ["a89c88", "f6f0e4", "ffffff"]], "shadeTint": [30, 22, 56], "shadow": { "offset": 4, "opacity": 0.4 } }},
       "_stretchNote": "Squash and stretch, drawing only. A ball faster than startSpeed stretches along its path, up to maxStretch (0.22 = 22% longer) at fullSpeed. On a bounce it squashes by up to bounceSquash for bounceSeconds. Balls slower than startSpeed stay round.",
-      "_bounceShakeNote": "Screen shake when your ball bounces off a wall fast or big. No shake below speedFrom (Speed) and sizeFrom (ball radius; base 21); it grows to max at speedFull / sizeFull and stays there. Speed and size each give an amount and the bigger one counts. Not above maxGameSpeed (2x, 4x, 8x) or on reduced-motion devices.",
-      "bounceShake": { "enabled": true, "speedFrom": 330, "speedFull": 700, "sizeFrom": 26, "sizeFull": 42, "max": 10, "maxGameSpeed": 4 },
-      "_bounceParticlesNote": "A puff of pixels off the wall when your ball bounces, in its colour and white. How hard the bounce is comes from bounceShake's speedFrom/speedFull/sizeFrom/sizeFull (0 to 1). Pixels go from min (soft bounce) to max (hard bounce), each pixelSize art pixels square, faster, longer-lived and wider the harder it is. At flashFrom (0 to 1) and above a ring flashes on the wall too.",
-      "bounceParticles": { "enabled": true, "min": 8, "max": 50, "pixelSize": 1, "flashFrom": 0.5 },
+      "_bounceShakeNote": "Screen shake when your ball bounces off a wall fast or big. No shake below speedFrom (Speed) and sizeFrom (ball radius; base 21); it grows to max at speedFull / sizeFull and stays there. Speed and size each give an amount and the bigger one counts. Not above maxGameSpeed (2x, 4x, 8x) or on reduced-motion devices. Bosses shake the screen the same way when they hit a wall big or fast (bosses: 1 = as much as your ball, 0 = never).",
+      "bounceShake": { "enabled": true, "speedFrom": 330, "speedFull": 700, "sizeFrom": 26, "sizeFull": 42, "max": 10, "maxGameSpeed": 4, "bosses": 1 },
+      "_bounceParticlesNote": "A puff of pixels off the wall when your ball bounces, in its colour and white. How hard the bounce is comes from bounceShake's speedFrom/speedFull/sizeFrom/sizeFull (0 to 1). Pixels go from min (soft bounce) to max (hard bounce), each pixelSize art pixels square, faster, longer-lived and wider the harder it is. At flashFrom (0 to 1) and above a ring flashes on the wall too. Big or fast bosses get the same puff. others: pixels in the small, faint puff every other ball (enemies, smaller bosses, Minis) makes on a wall (0 = none). quake: pixels Earthquake throws off the wall it shakes.",
+      "bounceParticles": { "enabled": true, "min": 8, "max": 50, "pixelSize": 1, "flashFrom": 0.5, "others": 5, "quake": 70 },
       "stretch": { "enabled": true, "startSpeed": 150, "fullSpeed": 650, "maxStretch": 0.22, "bounceSquash": 0.2, "bounceSeconds": 0.12 } }
   },
 
@@ -538,7 +539,7 @@
     "quake": { "name": "Earthquake", "rarity": "Epic", "tags": ["bounce", "shock"],
       "_note": "every: bounces between quakes. percent: share of Power dealt to every enemy. stunSeconds: how long enemies are stunned (bosses 40% of that). shake: screen shake.",
       "text": "Every {every} bounces: Shock all enemies for {percent}% Power. Stuns them briefly.",
-      "values": { "every": 5, "percent": 120, "stunSeconds": 0.4, "shake": 6 } },
+      "values": { "every": 5, "percent": 120, "stunSeconds": 0.4, "shake": 14 } },
 
     "cradle": { "name": "Newton's Cradle", "rarity": "Epic", "tags": ["contact", "scale"],
       "_note": "window: seconds a knocked enemy stays 'moving'. knockPercent: share of your Knockback passed on. cooldown: per enemy. showAt: chain length from which 'Chain ×n' shows. heavyAt and massiveAt: chain lengths that play the two impact frame levels.",

@@ -37,21 +37,66 @@ bounceEvent=function(S,b){
  coreBounce(S,b);
  if(!H||!S.juice||S.demo||S.preview||!(b.player||b.twin))return;
  const B=RULES.feel.bounceShake,BP=RULES.feel.bounceParticles,k=bounceK(b);
- if(B&&B.enabled!==false&&k>0&&!H.reduce()&&H.speed()<=(B.maxGameSpeed||4))H.shake(B.max*k);
- if(BP&&BP.enabled!==false)bouncePuff(b,k,BP);
+ bounceShake(B,k,1);
+ if(BP&&BP.enabled!==false)bouncePuff(b,k,BP,false);
 };
-function bouncePuff(b,k,BP){
+function bounceShake(B,k,x){if(B&&B.enabled!==false&&k>0&&x>0&&!H.reduce()&&H.speed()<=(B.maxGameSpeed||4))H.shake(B.max*k*x)}
+/* Every other ball's wall bounces (5 Dec 2026, David: bosses, and a subtle puff on every ball's bounce):
+   enemies and bosses through core's onEnemyWall event. A boss bounces like your ball does: shake (times bounceShake.bosses) and a puff
+   scaled by its size or speed; a boss too small or slow for that, and every other enemy, gets the subtle puff (bounceParticles.others pixels). */
+const coreFire=fire;
+fire=function(S,hook,x){
+ const r=coreFire(S,hook,x);
+ if(hook==='onEnemyWall'&&x&&x.ball&&H&&S.juice&&!S.demo&&!S.preview){const b=x.ball,BP=RULES.feel.bounceParticles,B=RULES.feel.bounceShake,k=b.boss?bounceK(b):0;
+  if(k>0)bounceShake(B,k,B&&B.bosses!=null?B.bosses:1);
+  if(BP&&BP.enabled!==false)bouncePuff(b,k,BP,!(k>0))}
+ return r};
+/* Earthquake (5 Dec 2026): its quake also throws a big burst of pixels off the wall it hit, in the quake colour, your ball's colour and white,
+   with a ring (bounceParticles.quake pixels). Its shake is the augment's own shake value. */
+const coreFx=fx;
+fx=function(S,e){
+ coreFx(S,e);
+ if(e&&e.k==='quake'&&H&&S.vis&&S.juice&&!S.demo&&!S.preview){const BP=RULES.feel.bounceParticles;if(BP&&BP.enabled!==false&&BP.quake>0)quakePuff(S,e,BP)}
+};
+function quakePuff(S,e,BP){
+ const AW=H.AW,AH=H.AH,nx=e.x<=0?1:e.x>=AW?-1:0,ny=e.y<=0?1:e.y>=AH?-1:0,base=Math.atan2(ny||(nx?0:1),nx),pl=S.player;
+ const q=(DATA.theme.effects||{}).quake||(DATA.theme.effects||{}).spark||'#ffffff',cols=[q,q,(pl&&pl.col)||'#ffffff','#ffffff',H.chalk],sz=(H.PXL||1)*(BP.pixelSize||1);
+ for(let i=0;i<BP.quake;i++){const a=base+(Math.random()-.5)*2*1.35,v=(110+230*Math.random())*(.6+Math.random()*.7),l=.45+Math.random()*.45;
+  sparks.push({x:e.x+(Math.random()-.5)*60*Math.abs(ny),y:e.y+(Math.random()-.5)*60*Math.abs(nx),vx:Math.cos(a)*v,vy:Math.sin(a)*v,l,m:l,c:cols[i%cols.length],n:1,s:i%4?sz:sz*2,g:.5})}
+ capSparks();
+ rings.push({x:e.x,y:e.y,r:70,c:q,l:.4,m:.4});
+}
+/* Your Minis and Afterimage clones have no bounce event of their own, so draw() watches them: a ball whose speed along one axis turned
+   away from a wall it could have reached since the last frame just bounced off it (a bump with another ball near a wall can count too). */
+const seenBall=new WeakMap();
+function watchMinis(S,BP){
+ const t=S.t,AW=H.AW,AH=H.AH;
+ for(const b of S.balls){if(!b.alive||b.team!==0||b.player||b.twin||b.fixed)continue;
+  const p=seenBall.get(b);seenBall.set(b,{vx:b.vx,vy:b.vy,t});
+  if(!p||!(t>p.t))continue;
+  const reach=Math.hypot(p.vx,p.vy)*(t-p.t)*1.25+2;let nx=0,ny=0;
+  if(p.vx<0&&b.vx>0&&b.x-b.r<=reach)nx=1;else if(p.vx>0&&b.vx<0&&AW-b.r-b.x<=reach)nx=-1;
+  if(p.vy<0&&b.vy>0&&b.y-b.r<=reach)ny=1;else if(p.vy>0&&b.vy<0&&AH-b.r-b.y<=reach)ny=-1;
+  if(nx||ny)puffAt(b,nx,ny,0,BP,true)}
+}
+function bouncePuff(b,k,BP,sub){
  const AW=H.AW,AH=H.AH,e=1.5;let nx=0,ny=0;
  if(b.x<=b.r+e)nx=1;else if(b.x>=AW-b.r-e)nx=-1;
  if(b.y<=b.r+e)ny=1;else if(b.y>=AH-b.r-e)ny=-1;
- if(!nx&&!ny)return;
- const n=Math.round(BP.min+(BP.max-BP.min)*k),cx=b.x-nx*b.r,cy=b.y-ny*b.r,base=Math.atan2(ny,nx),spread=.7+.8*k;
- const cols=[b.col||'#ffffff',b.col||'#ffffff','#ffffff',H.chalk];
- for(let i=0;i<n;i++){const a=base+(Math.random()-.5)*2*spread,v=(50+170*k)*(.5+Math.random()*.8),l=(.2+.3*k)*(.6+Math.random()*.6);
-  sparks.push({x:cx+(Math.random()-.5)*b.r*.8*Math.abs(ny),y:cy+(Math.random()-.5)*b.r*.8*Math.abs(nx),vx:Math.cos(a)*v,vy:Math.sin(a)*v,l,m:l,c:cols[i%cols.length],n:1,s:(H.PXL||1)*(BP.pixelSize||1),g:.4})}
- if(sparks.length>420)sparks.splice(0,sparks.length-420);
- if(k>=BP.flashFrom)rings.push({x:cx,y:cy,r:b.r*(1.3+1.1*k),c:b.col||'#ffffff',l:.22+.12*k,m:.22+.12*k});
+ if(nx||ny)puffAt(b,nx,ny,k,BP,sub);
 }
+/* A puff off the wall at (nx, ny) (1 or -1 = the left/top or right/bottom wall). sub: the subtle one (few, slow, short-lived, a little see-through, no ring). */
+function puffAt(b,nx,ny,k,BP,sub){
+ const AW=H.AW,AH=H.AH,cx=nx>0?0:nx<0?AW:b.x,cy=ny>0?0:ny<0?AH:b.y,base=Math.atan2(ny,nx);
+ if(sub&&!(BP.others>0))return;
+ const n=sub?Math.round(BP.others):Math.round(BP.min+(BP.max-BP.min)*k),spread=sub?.9:.7+.8*k,vb=sub?40:50+170*k,lb=sub?.22:.2+.3*k;
+ const c=b.col||'#ffffff',cols=sub?[c,c,'#ffffff']:[c,c,'#ffffff',H.chalk],sz=(H.PXL||1)*(BP.pixelSize||1);
+ for(let i=0;i<n;i++){const a=base+(Math.random()-.5)*2*spread,v=vb*(.5+Math.random()*.8),l=lb*(.6+Math.random()*.6);
+  sparks.push({x:cx+(Math.random()-.5)*b.r*.8*Math.abs(ny),y:cy+(Math.random()-.5)*b.r*.8*Math.abs(nx),vx:Math.cos(a)*v,vy:Math.sin(a)*v,l,m:l,c:cols[i%cols.length],n:1,s:sz,g:.4,al:sub?.7:1})}
+ capSparks();
+ if(!sub&&k>=BP.flashFrom)rings.push({x:cx,y:cy,r:b.r*(1.3+1.1*k),c,l:.22+.12*k,m:.22+.12*k});
+}
+function capSparks(){if(sparks.length>520)sparks.splice(0,sparks.length-520)}
 
 /* ---- drawing state ---- */
 let H=null;            // helpers from ui.js
@@ -121,7 +166,7 @@ function burst(x,y,count,big){
  const cols=[GOLD,GOLD,GOLD_HI,'#ffffff',GOLD_LO];
  for(let i=0;i<count;i++){const a=Math.random()*TAU,v=(big?120:90)+Math.random()*(big?220:140),l=.35+Math.random()*.35;
   sparks.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-40,l,m:l,c:cols[i%cols.length],n:Math.random()<.35?2:1})}
- if(sparks.length>220)sparks.splice(0,sparks.length-220);
+ capSparks();
 }
 
 /* The pop: starts big, snaps a little under full size, settles. Restarts smaller when a stacked hit lands. */
@@ -132,9 +177,10 @@ function draw(ctx,dt,S){
  if(!H)return;
  clock+=dt;
  const AW=H.AW,AH=H.AH,PX=H.PXL||1,INK=H.INK,red=H.reduce(),us=opt.scale/100;
+ {const BP=RULES.feel.bounceParticles;if(S&&S.balls&&S.juice&&!S.demo&&!S.preview&&BP&&BP.enabled!==false&&BP.others>0)watchMinis(S,BP)}
  // sparks: square pixels with a little gravity
  for(let i=sparks.length-1;i>=0;i--){const p=sparks[i];p.l-=dt;if(p.l<=0){sparks.splice(i,1);continue}
-  p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.93;p.vy=p.vy*.93+260*(p.g==null?1:p.g)*dt;ctx.globalAlpha=Math.min(1,p.l/p.m*1.6);ctx.fillStyle=p.c;
+  p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.93;p.vy=p.vy*.93+260*(p.g==null?1:p.g)*dt;ctx.globalAlpha=Math.min(1,p.l/p.m*1.6)*(p.al||1);ctx.fillStyle=p.c;
   const s=p.s||p.n*PX*1.6;ctx.fillRect(Math.floor(p.x/PX)*PX,Math.floor(p.y/PX)*PX,s,s)}
  for(let i=rings.length-1;i>=0;i--){const g=rings[i];g.l-=dt;if(g.l<=0){rings.splice(i,1);continue}const q=1-g.l/g.m;   // bounce flash: a pixel ring on the wall
   ctx.globalAlpha=1-q;ctx.strokeStyle=g.c;ctx.lineWidth=Math.max(1,PX*1.4);ctx.beginPath();ctx.arc(g.x,g.y,g.r*(.35+.65*q),0,TAU);ctx.stroke()}
