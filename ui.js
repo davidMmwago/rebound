@@ -312,7 +312,12 @@ const SFX={
  impact:()=>{tone(65,.4,'sawtooth',.1,28);tone(1400,.07,'square',.05,180)},
  sell:()=>{tone(1100,.04,'square',.05,2200);tone(420,.1,'sine',.09,90,.015)},   // fallback when assets.sounds.sell is not set: a click and a drop
  type:()=>tone(1500+Math.random()*400,.018,'square',.016),   // the post-fight recap typing out
+ timestop:()=>{tone(1320,.55,'triangle',.05,140);tone(660,.6,'sine',.05,90,.05);tone(2640,.08,'square',.02,0,.02)},   // The Bowling Ball stops time: a falling sweep
+ strike:()=>{tone(70,.4,'sawtooth',.1,28);noise(.5,.11,900);for(let i=0;i<7;i++)tone(700+Math.random()*900,.045,'square',.03,0,.02+i*.035+Math.random()*.02)},   // the strike: a thud, a crash and the pins clattering
 };
+function noise(d,v,hp){if(!AC||G.muted)return;try{const n=Math.max(1,Math.floor(AC.sampleRate*d)),bf=AC.createBuffer(1,n,AC.sampleRate),x=bf.getChannelData(0);for(let i=0;i<n;i++)x[i]=(Math.random()*2-1)*Math.pow(1-i/n,2.2);
+ const s=AC.createBufferSource(),g=AC.createGain(),f=AC.createBiquadFilter();f.type='highpass';f.frequency.value=hp||800;s.buffer=bf;g.gain.value=(v||.08)*clamp(OPT.sfxVolume==null?1:OPT.sfxVolume,0,1)*clamp(OPT.toneVolume==null?1:OPT.toneVolume,0,1);
+ s.connect(f);f.connect(g);g.connect(AC.destination);PLAYING.add(s);s.onended=()=>PLAYING.delete(s);s.start()}catch(e){}}
 function play(k){
  if(G.muted)return;
  const L=SND[k],e=L&&L.length?L[Math.floor(Math.random()*L.length)]:null,vol=clamp(OPT.sfxVolume==null?1:OPT.sfxVolume,0,1);   // a sound with several files plays one at random
@@ -348,8 +353,8 @@ function encNotes(enc){const seen=new Set(),out=[];for(const id of enc.list){con
  if(enc.elite&&ENEMY[enc.list[enc.elite.i]])h=`<p class="rule elite-line">${tpl(TX.eliteLine||'Elite: {mod} {name}',{mod:(TX.eliteNames||{})[enc.elite.mod]||enc.elite.mod,name:ENEMY[enc.list[enc.elite.i]].name})}</p>`+h;
  return h}
 function bossNotes(b){let h='';if(b.p2)h+=`<p class="with"><b>${TX.phase2Label||'At 50%:'}</b> ${rich(b.p2)}</p>`;
- const wk=b.weak.length?`<b>${TX.weakTo||'Weak to'}</b> ${rich(b.weak.join(', '))}`:'',rs=b.resists.length?`<b>${TX.resistsLabel||'Resists'}</b> ${rich(b.resists.join(', '))}`:'';
- if(wk||rs)h+=`<p class="with">${[wk,rs].filter(Boolean).join(' · ')}</p>`;return h}
+ h+=`<p class="with debuff-line" data-tip="${esc(TX.debuffTip||'')}"><b>${TX.debuffLabel||'Debuff:'}</b> ${b.debuff?rich(b.debuff):(TX.debuffNone||'None')}</p>`;   // what the Talisman blocks (12-06)
+ return h}   // weak to / resists lines removed (David, 12-06)
 function nextBosses(run){const out=[];for(let k=1;k<=2;k++){const id=run.bosses[run.tier-1+k];const b=id&&BOSS[id];if(b)out.push(`<span data-tip="${esc(b.rule+(b.p2?' '+(TX.phase2Label||'At 50%:')+' '+b.p2:''))}">${tpl(TX.tierShort||'T{tier}',{tier:run.tier+k})} ${b.name}</span>`)}
  return out.length?`<p class="with next-bosses"><b>${TX.nextBosses||'Coming up'}</b> ${out.join(' · ')}</p>`:''}
 const stageName=st=>TX.stageNames[st];
@@ -364,7 +369,10 @@ const termRe={};for(const w in WTERMS){const ks=Object.keys(WTERMS[w]).filter(k=
 function terms(s,w){if(w==null)w=G.run&&G.run.weapon;const re=w&&termRe[w];return re&&s!=null?String(s).replace(re,m=>WTERMS[w][m]):s}
 function applyTerms(){const o={};for(const k in SN0)o[k]=terms(SN0[k]);TX.statNames=o}   // stat box labels follow the weapon you play
 WCUR.f=()=>G.run?G.run.weapon:null;   // names and card text follow the weapon you play (weaponName / weaponText in the data)
-const augDesc=d=>{const w=G.run&&G.run.weapon;return d.descW&&w&&d.descW[w]||d.desc};   // weaponText: the card text for your weapon
+const CONTRACT_SKIP={flash:1,thermal:1,vcontract:1};   // Flashpoint and Thermal Shock find no Burn under the contract: their text stays
+const contractOn=()=>!!(G.run&&(G.run.void||[]).includes('vcontract'));
+const bleedWords=s=>String(s).replace(/\bPoison and Burn\b/g,'Bleed').replace(/\bpoisoned\b/g,'bleeding').replace(/\bBurning\b/g,'Bleeding').replace(/\b(?:Poison|Burn)\b/g,'Bleed');
+const augDesc=d=>{const w=G.run&&G.run.weapon,s=d.descW&&w&&d.descW[w]||d.desc;return contractOn()&&!CONTRACT_SKIP[d.id]?bleedWords(s):s};   // Vampiric Contract (12-06, David): Burn/Poison words read Bleed   // weaponText: the card text for your weapon
 /* Bolt Cutter: an uncapped augment's card drops the sentence that gave its cap (the Uncapped tag says the rest). */
 const uncDesc=d=>{const s=augDesc(d);return d.capText&&s.includes(d.capText)?s.replace(d.capText,d.capTextU||'').trim():s};   // a cap with a hard limit shows the limit instead
 const kwWords=Object.keys(KW).filter(k=>k!=='money'&&k[0]!=='_').map(k=>k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));
@@ -488,6 +496,7 @@ document.addEventListener('click',e=>{
   case'adm-reset':if(run){run.override=null;applyAdmin();render()}return;
   case'adm-add':adminAdd();return;
   case'adm-tier':adminTier();return;
+  case'adm-boss':adminBoss();return;
   case'adm-gold':if(run){run.gold+=50;run.admin=true;render()}return;
   case'adm-win':if(G.phase==='fight'&&G.S&&!G.S.done){run.admin=true;for(const q of G.S.balls)if(q.team===1)q.alive=false;G.S.done='win'}return;
   case'adm-impact':{const l=(IMPCFG.levels||[])[i],p=G.S&&G.S.player;if(l){audioOn();Impact.trigger({level:l,x:p?p.x:AW/2,y:p?p.y:AH/2},true);const n=$('#adm-note');if(n)n.textContent=impactNote()}return}
@@ -595,9 +604,9 @@ function drawBallView(dt){
  }finally{[ctx,lightAt,frameL,dimNow,viewK]=keep}
 }
 /* Stat boxes keep their text inside: a value too wide for its box (a long number, a cap, a change since the fight began) is zoomed down to fit. */
-function fitStats(root){for(const el of (root||document).querySelectorAll('.stats dd,.stats dt')){
- const z=el.style.zoom;el.style.zoom='';const w=el.clientWidth,need=el.scrollWidth;if(!w){el.style.zoom=z;continue}
- el.style.zoom=need>w+.5?Math.max(.45,(w-1)/need).toFixed(3):''}}   // measured at full size each time, then zoomed just enough
+function fitStats(root){const els=[...(root||document).querySelectorAll('.stats dd,.stats dt')],z=els.map(el=>el.style.zoom);
+ for(const el of els)el.style.zoom='';const m=els.map(el=>[el.clientWidth,el.scrollWidth]);   // all reset, then all measured: one page layout instead of one per box
+ els.forEach((el,i)=>{const[w,need]=m[i];el.style.zoom=!w?z[i]:need>w+.5?Math.max(.45,(w-1)/need).toFixed(3):''})}   // measured at full size each time, then zoomed just enough
 /* A stat's cap, shown after its value ("/760", or "no cap" after a cap Legendary). */
 function capTxt(run,k){const u=uncapped(run,k),c=capOf(run,k);if(k==='armor')return `<i class="cap">${u?(TX.armorNoCap||'no max'):tpl(TX.armorCap||'max {cap}%',{cap:c})}</i>`;   // Armor is a flat number; its cap is a share of a hit, so it reads "max 70%", not "/70%"
  return `<i class="cap">${u?(TX.noCap||'no cap'):'/'+c}</i>`}   // no hint (owner's call)
@@ -613,13 +622,19 @@ function trackKeys(run){const s=new Set();for(const a of run.augs)for(const k of
    only apply sometimes. Sources: your weapon and the base rules, tune-ups, bosses beaten, what each augment, trophy or item adds at fight start
    (P.log), and in a fight the weapon's Ramp and what each source gained during it (S.dynStat). Power, Mult and Crit add the per-hit sources from
    statView() (core.js). V is statView(S, true). */
+/* Stat hovers: a source name carries its colour between private-use marks (augments: rarity colour, trophies: gold, Legendary trophies:
+   Legendary colour, items: theme.sourceColors.item, tune-ups: their colour). showTip turns the marks into coloured spans; only the name is coloured. */
+const SRC_A='\uE000',SRC_B='\uE001',SRC_C='\uE002';
+function srcColor(k){const d=AUG[k];if(d)return(DATA.rarities[d.rar]||{}).color||'';const tr=TROPHY[k];if(tr)return tr.legendary?((DATA.rarities.find(r=>r.name==='Legendary')||{}).color||TH.page.gold):TH.page.gold;if(ITEM[k])return(TH.sourceColors||{}).item||TH.page.gold;return''}
+function paintSrc(s,c){return c&&TX.colorStatSources!==false?SRC_A+c+SRC_B+s+SRC_C:s}
+function tipHtml(t){return esc(t).replace(/\uE000([^\uE001]*)\uE001([^\uE002]*)\uE002/g,(m,c,n)=>/^#[0-9a-fA-F]{3,8}$/.test(c)?'<b class="srcname" style="color:'+c+'">'+n+'</b>':n)}
 function statTips(run,S,V,live){
  const P=S.P,W=P.W,t=run.tune,R=S.ramp||{},pr=RULES.player,N=TX.statNames,X=NX(),L={},CT=TX.condTag||'conditional';
  const add=(k,name,txt,cond)=>(L[k]||(L[k]=[])).push(name+': '+txt+(cond?' ('+CT+')':''));
- const nm=k=>{if(curseKey(k))return curseKey(k);const d=AUG[k]||TROPHY[k]||ITEM[k];return d?d.name:k};
+ const nm=k=>{if(curseKey(k))return paintSrc(curseKey(k),srcColor(k.slice(6)));const d=AUG[k]||TROPHY[k]||ITEM[k];return d?paintSrc(d.name,srcColor(k)):k};   // 12-06 (David): source names in their colour
  const sg=(v,d)=>(v<0?'−':'+')+num(Math.abs(v))+(d||'');
  const pc=v=>sg(v*100,'%');
- const tune=(k,stat,txt)=>{const n=t[k]||0;if(n&&TUNE[k])add(stat,TUNE[k].name+(n>1?' ×'+n:''),txt(n*TUNE[k].amount))};
+ const tune=(k,stat,txt)=>{const n=t[k]||0;if(n&&TUNE[k])add(stat,paintSrc(TUNE[k].name+(n>1?' ×'+n:''),TUNE[k].color||(DATA.tuneUps[k]||{}).color),txt(n*TUNE[k].amount))};
  add('hp',TX.baseLabel||'Base',num(pr.baseHp));tune('hp','hp',a=>sg(a));if(run.grown)add('hp',TX.bossesBeaten||'Bosses beaten',sg(bossHp(run)));
  add('pow',W.name,num(W.pow));tune('pow','pow',a=>sg(a));
  add('mult',TX.baseLabel||'Base','×1');
@@ -645,6 +660,10 @@ function statTips(run,S,V,live){
  const capL=(k,c)=>{if(P.over&&P.over[c]>0)add(k,TX.capLabel||'Cap',tpl(TX.cappedAt||'capped at {cap} ({over} over)',{cap:capOf(run,c),over:num(P.over[c])}))};capL('spd','spd');capL('spin','spin');capL('blades','blades');
  if(run.override)for(const k in run.override)add(k,TX.adminLabel||'Admin','= '+num(run.override[k]));
  const note=(k,b)=>b>1e-6?'\n'+tpl(TX.condNote||'(+{v}): more when its conditional bonuses apply.',{v:num(b)}):'';
+ if((run.void||[]).includes('vcontract')&&AUG.vcontract){const a=srcState(run,'void:vcontract'),cv=AUG.vcontract.v,cap=cv.tollMax>0?cv.tollMax:0,vn=nm('vcontract'),   // Vampiric Contract: store and next toll (Max HP lost for good is its statsFinal log line, "Vampiric Contract: −x")
+   store=Math.floor(Math.min(cap||1e9,(a.store||0)+(live&&S.cStore||0))),toll=cap?Math.min(cv.toll+cv.tollStep*(a.tiers||0),cap):cv.toll+cv.tollStep*(a.tiers||0);
+  L.hp.push(tpl(TX.contractStoredLine||'{name} stored: {store}{cap} extra health. Heals can\'t refill it.',{name:vn,store,cap:cap?' / '+cap:''}));
+  L.hp.push(tpl(store>=1?(TX.contractTollLine||'Next toll: {toll} Max HP after the boss.'):(TX.contractTollEmptyLine||'Next toll: {double} Max HP after the boss (×{x}, nothing stored).'),{toll,double:toll*(cv.emptyMult||2),x:cv.emptyMult||2}))}
  const out={};for(const k in L)out[k]=L[k].join('\n');
  out.pow=(out.pow||'')+note('pow',V.powB);out.mult=(TX.multOrder||'+Mult adds first, then ×Mult multiplies, top socket to bottom.')+'\n'+(out.mult||'')+note('mult',V.multB);
  out.hit=(TX.hitTip||'Power × Mult: one hit before Crits and enemy Armor.')+note('hit',V.hitB);
@@ -681,7 +700,7 @@ function nextCard(run,mode){
   <div class="fold${open?' open':''}" id="nextmore"${open?'':' inert'}><div class="next-more-body">`;
  if(b)h+=`<p class="rule">${rich(b.rule)}</p>${bossNotes(b)}${enc.list.length?`<p class="with">${TX.bossBrings} ${encSummary(enc)}.</p>`:''}`;
  else h+=encNotes(enc);
- h+=nextBosses(run);
+ // Coming up (next bosses) removed (David, 12-06)
  h+='</div></div>';   // end of the Show more part: items stay in view
  if(shop&&(run.bag||[]).length)h+=`<div class="bag"><b>${tpl(TX.bagTitle||'Items {n}/{max}',{n:run.bag.length,max:bagSize(run)})}</b> <span class="with">${TX.bagHint||'Switch on to use in the next fight.'}</span><div class="row">${run.bag.map((x,i)=>{
   if(x.aug){const a=AUG[x.aug];if(!a)return'';const room=run.augs.length<run.slots,cu=x.curse||(x.keep&&x.keep.curse);return `<button class="bagged ${RC(a.rar)}${cu?' cursed':''}" data-act="item-use" data-i="${i}" ${room?'':'aria-disabled="true"'} data-tip="${esc(a.name+': '+a.desc+' '+(cu?tpl(TX.curseTip||'Curse: {text}',{text:terms(curseText(cu))})+' ':'')+tpl(TX.bagAugInBag||'Bagged: click to socket. Right-click: sell for ${gold}.',{gold:sellValue(run,x.aug)})+(room?'':' '+(TX.bagAugNoRoom||'No free socket')))}">${icon('augments',x.aug)}${a.name}</button>`}
@@ -789,7 +808,7 @@ function fightBall(run){
  const S=G.S,N=TX.statNames,tk=trackKeys(run),caps={speed:'spd',spin:'spin'};
  return `<section class="card ballcard"><h3>${TX.yourBall} <span>${S.P.W.name}</span>
    <button class="fold-btn" data-act="stats" aria-expanded="${G.statsOpen}" aria-controls="livestats">${TX.statsToggle||'Stats'}<i></i></button></h3>
-  <div class="hpbar"><i id="hpfill"></i><b id="hptxt"></b></div><p class="ramp" id="rampline"></p>
+  <div class="hpbar"><i id="hpfill"></i><i id="hpblood"></i><b id="hptxt"></b></div><p class="ramp" id="rampline"></p>
   <div class="fold${G.statsOpen?' open':''}" id="livestats"><div><dl class="stats livegrid">${LIVE.filter(l=>!(S.P.W.fist&&(l[0]==='spin'||l[0]==='reach'))).map(l=>`<div id="ls-${l[0]}"${l[0]==='minis'?' hidden':''}><dt>${N[l[0]]||l[0]}</dt><dd><b>–</b>${caps[l[0]]?capTxt(run,caps[l[0]]):''}<span class="sd">${l[5]?'<em class="cb"></em>':''}<small></small></span></dd></div>`).join('')}</dl></div></div>
   ${tk.length?`<p class="tracker" id="evtrack"><b>${TX.eventsTitle||'This fight'}</b>${tk.map(k=>`<span data-ev="${k}">${(TX.eventNames||{})[k]||k} <em>0</em></span>`).join('')}</p>`:''}${tagTracker(run)}</section>`;
 }
@@ -812,7 +831,7 @@ function renderOverlay(){
   const p=G.pay,bn=G.lastBoss&&BOSS[G.lastBoss]?BOSS[G.lastBoss].name:'';
   h=`<div class="sheet"><div class="eyebrow">${G.phase==='victory'?TX.victoryEyebrow:G.wasBoss?TX.payBossBeaten:TX.payFightWon}</div>
    <h2>${G.phase==='victory'?t('victoryTitle',{boss:bn}):TX.payoutTitle}</h2>
-   <ul class="pay">${p.lines.map(l=>`<li><span>${l[0]}</span><b>+$${l[1]}</b></li>`).join('')}<li class="tot"><span>${TX.payoutTotal}</span><b>+$${p.total}</b></li></ul>`+(p.crack!=null?`<p class="crackline">${esc(tpl(TX.payCracked||'Socket {n} cracked',{n:p.crack+1,percent:MODS.fragile.v.belowPercent}))}</p>`:'');
+   <ul class="pay">${p.lines.map(l=>`<li><span>${l[0]}</span><b>+$${l[1]}</b></li>`).join('')}<li class="tot"><span>${TX.payoutTotal}</span><b>+$${p.total}</b></li></ul>`+(p.contract&&p.contract.empty?`<p class="crackline contractline">${esc(tpl(TX.payContractEmpty||'Vampiric Contract found nothing stored and took {lost} Max HP from you for good (×2).',{toll:p.contract.toll,lost:Math.round(p.contract.lost)}))}</p>`:p.contract&&p.contract.toll!=null?`<p class="crackline contractline">${esc(tpl(TX.payContract||'Vampiric Contract took {toll} Max HP: {from} from the store, {lost} from you for good. Stored: {store}.',{toll:p.contract.toll,from:Math.round(p.contract.from),lost:Math.round(p.contract.lost),store:Math.floor(p.contract.store)}))}</p>`:p.contract&&p.contract.gained?`<p class="crackline contractline">${esc(tpl(TX.payContractStore||'Executions: {n}, stored {gained} Max HP (now {store}).',{n:p.contract.execs,gained:Math.round(p.contract.gained),store:Math.floor(p.contract.store)}))}</p>`:'')+(p.crack!=null?`<p class="crackline">${esc(tpl(TX.payCracked||'Socket {n} cracked',{n:p.crack+1,percent:MODS.fragile.v.belowPercent}))}</p>`:'');
   h+=breakdown(G.S,run);
   if(G.phase==='victory')h+=runStats(run)+`<div class="row"><button class="go" data-act="endless" data-primary>${TX.keepGoing}</button><button data-act="title">${TX.newRun}</button></div>`;
   else h+=`<button class="go" data-act="continue" data-primary>${run.pending?TX.pickTrophyButton:TX.toShop}</button>`;
@@ -995,8 +1014,8 @@ function augCard(o){
   <div class="ac-art"${x?` data-tip="${x}"`:''}>${icon('augments',o.id)||`<i class="ac-glyph" aria-hidden="true">${esc(d.name.charAt(0))}</i>`}${o.badge||''}</div>
   <div class="ac-plate">${o.lead||''}<div class="ac-body">
    <div class="aug-h"><b class="ac-name">${d.name}</b>${owned?`<span class="live" id="lv${o.i}"></span>`:''}</div>
-   <p class="ac-text ac-clip"${x?` data-tip-extra="${x}"`:''}>${rich(o.unc?uncDesc(d):augDesc(d))}</p>
-   <div class="tags ac-clip"><span class="tg" data-tip="${esc(TX.tagTip||'')}">${rn} · ${d.tags.join(' · ')}</span>${o.notes||''}</div>
+   <p class="ac-text ac-clip"${x?` data-tip-extra="${x}"`:''}>${rich(o.unc?uncDesc(d):augDesc(d)).replace(/\n+/g,'<br>')}</p>
+   <div class="tags ac-clip"><span class="tg" data-tip="${esc(TX.tagTip||'')}">${rn} · ${(contractOn()&&!CONTRACT_SKIP[d.id]?[...new Set(d.tags.map(g=>g==='poison'||g==='burn'?'bleed':g))]:d.id==='vcontract'&&contractOn()?[...new Set(d.tags.map(g=>g==='poison'||g==='burn'?'bleed':g))]:d.tags).join(' · ')}</span>${o.notes||''}</div>
   </div>${o.foot||''}</div></${o.tag}>`;
 }
 /* Chain badge in the top right corner of the card frame for an augment Bolt Cutter can cut (its data has "cap"); gone once it is cut (o.unc).
@@ -1044,7 +1063,7 @@ const tipEl=$('#tip');let tipOn=null;
 function hideTip(){if(tipOn){tipOn=null;if(tipEl)tipEl.hidden=true}}
 function showTip(el){
  const txt=el.getAttribute('data-tip');if(!txt||!tipEl){hideTip();return}
- tipEl.textContent=txt;tipEl.hidden=false;tipOn=el;
+ if(txt.indexOf(SRC_A)>=0)tipEl.innerHTML=tipHtml(txt);else tipEl.textContent=txt;tipEl.hidden=false;tipOn=el;
  const r=el.getBoundingClientRect(),w=tipEl.offsetWidth,h=tipEl.offsetHeight;
  /* Boxes in the left column: the hint goes beside the column, so it never covers another box. With no room beside it (phones), it goes above or
     below the whole stat grid instead. Everything else: above the element, or below when there is no room. */
@@ -1320,7 +1339,7 @@ const r2=v=>Math.abs(v)<1e4?''+Math.round(v*100)/100:short(v);
 /* The fight's stat view, worked out once per update (liveStats): Power, Mult, Hit and Crit are what your next hit gets right now (statView in core.js). */
 let VW=null;
 const LIVE=[
- ['hp',S=>S.player.maxhp,v=>''+Math.round(v),v=>''+Math.round(v)],
+ ['hp',S=>S.player.maxhp-(S.player.blood||0),v=>''+Math.round(v),v=>''+Math.round(v)],
  ['power',S=>VW.pow,num,num,'pow','powB'],
  ['mult',S=>VW.mult,v=>'×'+r2(v),r2,'mult','multB'],
  ['hit',S=>VW.hit,num,num,'hit','hitB'],
@@ -1358,6 +1377,7 @@ function adminCard(run){
  for(const[k,label,m]of ADM)h+=`<label for="adm-${k}">${label}<input id="adm-${k}" data-adm="${k}" type="number" step="any" inputmode="decimal" placeholder="${r2(base[k]*m)}" value="${o[k]!=null?r2(o[k]*m):''}"></label>`;
  h+=`</div><div class="adm-row"><label for="adm-aug">Add augment</label><input id="adm-aug" list="adm-auglist" placeholder="Type a name" autocomplete="off"><datalist id="adm-auglist">${Object.keys(AUG).sort((a,b)=>AUG[a].rar-AUG[b].rar||AUG[a].name.localeCompare(AUG[b].name)).map(id=>`<option value="${esc(AUG[id].name)}">${RAR[AUG[id].rar]}</option>`).join('')}</datalist><button data-act="adm-add">Add</button><span id="adm-addnote"></span></div>`;
  h+=`<div class="adm-row"><label for="adm-tier">Tier</label><input id="adm-tier" type="number" min="1" max="99" step="1" value="${run.tier}" style="flex:0 0 64px"><select id="adm-stage" aria-label="Fight">${TX.stageNames.map((n,i)=>`<option value="${i}"${i===run.stage?' selected':''}>${n}</option>`).join('')}</select><button data-act="adm-tier">Go</button></div>`;
+ {const cur=bossFor(run)||'';h+=`<div class="adm-row"><label for="adm-boss">Boss</label><select id="adm-boss" aria-label="Boss to fight">${Object.keys(BOSS).sort((a,b)=>BOSS[a].name.localeCompare(BOSS[b].name)).map(id=>`<option value="${id}"${id===(G.admBoss||cur)?' selected':''}>${esc(BOSS[id].name)}${id===FINAL_BOSS?' (final)':DATA.bosses[id].fixedTier?' (tier '+DATA.bosses[id].fixedTier+')':BOSS[id].endless?' (endless)':''}</option>`).join('')}</select><button data-act="adm-boss">Fight</button></div>`}   // pick any boss for the tier in the Tier box
  h+=`<div class="adm-row"><button data-act="adm-reset">Clear</button><button data-act="adm-gold">+$50</button>${G.phase==='fight'?'<button data-act="adm-win">Win fight</button>':''}</div>`;
  const lv=IMPCFG.levels||[];
  if(lv.length)h+=`<div class="adm-row"><span>Impact frame</span>${lv.map((l,i)=>`<button data-act="adm-impact" data-i="${i}">${l.name||'Level '+(i+1)}</button>`).join('')}</div>`;
@@ -1394,6 +1414,14 @@ function adminTier(){
  run.tier=T;run.stage=st;run.endless=T>RULES.run.tiersToWin;run.pending=null;run.market=null;run.admin=true;
  planTier(run);rollShop(run);audioOn();play('coin');toPrep();
 }
+/* Admin: the boss picked in the Boss box becomes this tier's boss (tier from the Tier box) and the run jumps to that boss fight,
+   ready to start from the shop (your build, gold and trophies stay). Any fight in progress ends. */
+function adminBoss(){
+ const run=G.run,sel=$('#adm-boss'),ti=$('#adm-tier');if(!run||!sel||!BOSS[sel.value])return;
+ const T=Math.max(1,Math.min(99,Math.round(+(ti&&ti.value)||run.tier)));G.admBoss=sel.value;
+ run.tier=T;run.stage=2;run.endless=T>RULES.run.tiersToWin;run.pending=null;run.market=null;run.admin=true;run.bosses[T-1]=sel.value;
+ planTier(run);rollShop(run);audioOn();play('coin');toPrep();
+}
 /* Applies changed overrides to whatever is on screen: the running fight, or the warm-up preview. */
 function applyAdmin(){
  const run=G.run,S=G.S;if(!run||!S)return;run.admin=true;
@@ -1410,7 +1438,7 @@ document.addEventListener('change',e=>{
 
 /* ---------- 6. canvas drawing ---------- */
 /* The canvas is drawn in arena units (0..AW); one transform scales it to the screen. */
-const DT=TH.damageText,TXT={weapon:DT.hit,proj:DT.hit,body:DT.hit,mini:DT.mini,aoe:DT.area,crit:DT.crit,poison:DT.poison,burn:DT.burn,shock:DT.shock,hurt:DT.hurt,heal:DT.heal,siphon:DT.siphon||DT.heal};
+const DT=TH.damageText,TXT={weapon:DT.hit,proj:DT.hit,body:DT.hit,mini:DT.mini,aoe:DT.area,crit:DT.crit,poison:DT.poison,burn:DT.burn,shock:DT.shock,hurt:DT.hurt,heal:DT.heal,siphon:DT.siphon||DT.heal,bleed:DT.bleed||DT.hurt};
 const INK=TH.arena.outline;
 /* Damage-number and crit effects (dmgfx.js, preview 4 Dec 2026): it gets the drawing helpers it needs from here. */
 if(window.DmgFX)DmgFX.init({AW,AH,get PXL(){return PXL},INK,DT,TXT,DFS,FONT_D,FONT_B,chalk:TH.page.chalk,fmt,S:()=>G.S,speed:()=>G.speed,reduce:()=>reduce,shake:v=>{shake=Math.max(shake,Math.min(v,16))}});
@@ -1429,6 +1457,13 @@ function drain(S){
    if(!reduce)shake=Math.max(shake,e.shake||RULES.feel.maxShake)}
   else if(e.k==='streak')floats.push({x:e.x,y:e.y-26,s:tpl(TX.chainStreak||'Chain ×{n}',{n:e.n}),c:TH.page.gold,l:.9,m:.9,z:Math.min(22,11+e.n)});   // Newton's Cradle chains
   else if(e.k==='eat')floats.push({x:AW/2,y:AH*.2,s:tpl(TX.ateText||'{by} ate {name}',{by:e.by,name:e.name})+'  +×'+num(e.gain),c:TH.page.gold,l:2.2,m:2.2,z:13.333,body:true,still:true});   // Maw
+  else if(e.k==='strike'){floats.push({x:e.x,y:e.y-34,s:TX.bowlStrikeBig||'STRIKE!',c:TH.page.chalk,l:1.1,m:1.1,z:20});addFlash('blast',e.x,e.y,1.6,'#ffffff');if(!reduce)shake=Math.max(shake,(RULES.feel.maxShake||8)*1.5)}   // The Bowling Ball's strike
+  else if(e.k==='exec')floats.push({x:e.x,y:e.y-22,s:(TX.executedText||'Executed')+'  +'+fmt(e.g),c:TH.damageText.bleed||'#d0283e',l:1,m:1,z:13});   // Vampiric Contract
+  else if(e.k==='gavelLand'){const col=TH.effects.quake||'#ead9b5';addFlash('blast',e.x,e.y,1.4,col);   // The Gavel lands: dust, shock rings, cracks, a big shake
+   rings.push({x:e.x,y:e.y,r:e.r,c:e.col,l:.4,m:.4},{x:e.x,y:e.y,r:e.r*1.6,c:col,l:.6,m:.6});
+   for(let i=0;i<JUMP.dust;i++){const a=Math.random()*TAU,v=110+Math.random()*260;parts.push({x:e.x+Math.cos(a)*18,y:e.y+Math.sin(a)*18,vx:Math.cos(a)*v,vy:Math.sin(a)*v,l:.55+Math.random()*.35,m:.9,c:i%3?col:e.col,r:1.5+Math.random()*2.5})}
+   for(let i=0;i<6;i++){let a=i/6*TAU+(Math.random()-.5)*.5,x=e.x,y=e.y;const pts=[[x,y]];for(let k=0;k<4;k++){a+=(Math.random()-.5)*.8;const d=10+Math.random()*16;x+=Math.cos(a)*d;y+=Math.sin(a)*d;pts.push([x,y])}cracks.push({pts,c:col,l:.8,m:.8})}
+   if(!reduce)shake=Math.max(shake,JUMP.shake)}
   else if(e.k==='miss')floats.push({x:e.x+(Math.random()-.5)*14,y:e.y-2,s:TX.missText||'Miss',c:'#a99bc4',l:.6,m:.6,z:10});   // Snake Eyes
   else if(e.k==='spark'){for(let i=0;i<5;i++){const a=Math.random()*TAU,v=60+Math.random()*120;parts.push({x:e.x,y:e.y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,l:.22,m:.22,c:TH.effects.spark,r:1.2})}}
  }
@@ -1452,10 +1487,13 @@ function drawRamPaths(S){for(const b of S.balls){if(!b.alive||!b.ramPts||b.ramPt
   const o=new Set();for(const q of k){const[a,c]=q.split(',').map(Number);for(const[u,v]of[[1,0],[-1,0],[0,1],[0,-1]])o.add((a+u)+','+(c+v))}pxFill(o,1,INK);pxFill(k,1,b.col)}
  else{ctx.beginPath();ctx.moveTo(Q[0][0],Q[0][1]);for(let i=1;i<Q.length;i++)ctx.lineTo(Q[i][0],Q[i][1]);ctx.setLineDash([7,7]);ctx.lineWidth=4;ctx.strokeStyle=INK;ctx.stroke();ctx.lineWidth=2;ctx.strokeStyle=b.col;ctx.stroke();ctx.setLineDash([])}
  ctx.globalAlpha=1}}
-function drawArenaRules(S){drawRamPaths(S);
- if(S.pockets){const r=S.pockets.r;for(const[cx,cy]of[[0,0],[AW,0],[0,AH],[AW,AH]]){ctx.beginPath();ctx.arc(cx,cy,r,0,TAU);ctx.fillStyle=INK;ctx.fill();ctx.lineWidth=2;ctx.strokeStyle=rgba(TH.page.chalk,.35);ctx.stroke()}}
+function drawArenaRules(S){drawRamPaths(S);drawBowl(S);
+ if(S.pinStun>S.t&&S.player&&S.player.alive){const p=S.player,rr=p.r+8+2*Math.sin(S.t*20);if(PXL)pxRingFx(p.x,p.y,rr,2,'#ffd34d');else{ctx.beginPath();ctx.arc(p.x,p.y,rr,0,TAU);ctx.lineWidth=2;ctx.strokeStyle='#ffd34d';ctx.stroke()}}   // stunned: deals no damage
+ if(S.pockets){const r=S.pockets.r;for(const[cx,cy]of[[0,0],[AW,0],[0,AH],[AW,AH]]){if(PXL){pxDiscFx(cx,cy,r,INK);pxRingFx(cx,cy,r,2,rgba(TH.page.chalk,.35))}else{ctx.beginPath();ctx.arc(cx,cy,r,0,TAU);ctx.fillStyle=INK;ctx.fill();ctx.lineWidth=2;ctx.strokeStyle=rgba(TH.page.chalk,.35);ctx.stroke()}}}
  if(S.hotWalls){const a=.35+.2*Math.sin(S.t*8);ctx.fillStyle=rgba(TH.damageText.burn,a);for(const w of S.hotWalls){if(w===0)ctx.fillRect(0,0,6,AH);else if(w===1)ctx.fillRect(AW-6,0,6,AH);else if(w===2)ctx.fillRect(0,0,AW,6);else ctx.fillRect(0,AH-6,AW,6)}}
- for(const z of S.ice){const q=Math.min(1,z.t/Math.min(1,z.t0));ctx.beginPath();ctx.arc(z.x,z.y,z.r,0,TAU);ctx.fillStyle=rgba(TH.effects.freeze||'#d9f4ff',.22*q);ctx.fill();ctx.lineWidth=1.5;ctx.strokeStyle=rgba(TH.effects.freeze||'#d9f4ff',.6*q);ctx.stroke()}
+ for(const z of S.ice){const q=Math.min(1,z.t/Math.min(1,z.t0));const ic=TH.effects.freeze||'#d9f4ff';
+  if(PXL){pxDiscFx(z.x,z.y,z.r,rgba(ic,.22*q));pxDiscFx(z.x,z.y,z.r*.62,rgba(ic,.1*q));pxRingFx(z.x,z.y,z.r-PXL*.5,PXL,rgba(ic,.75*q));pxRingFx(z.x,z.y,z.r*.62,PXL,rgba(ic,.35*q),null,null,4);continue}   // The Glacier's ice: pixel disc, rim and a dotted inner ring
+  ctx.beginPath();ctx.arc(z.x,z.y,z.r,0,TAU);ctx.fillStyle=rgba(TH.effects.freeze||'#d9f4ff',.22*q);ctx.fill();ctx.lineWidth=1.5;ctx.strokeStyle=rgba(TH.effects.freeze||'#d9f4ff',.6*q);ctx.stroke()}
 }
 /* Rings over a ball that warn of an enemy's move or show its state: wind-up flash, fuse, a Stabber ready to dodge, an elite, The Bulwark's shield. */
 /* Mini Hut: a stepped pixel roof sitting on top of its ball (drawn by code until assets.images.balls.hut is set). */
@@ -1463,6 +1501,7 @@ function drawHutRoof(b){const u=PXL||1.5,w=Math.round(b.r*1.25/u),top=b.y-b.r-u*
  ctx.fillStyle=INK;for(let i=0;i<=Math.ceil(w/2);i++){const half=i+1;ctx.fillRect(b.x-half*u-u,top+i*u-u,(half*2+2)*u,u*2)}
  ctx.fillStyle=dark(b.col)?'#e3a36b':'#8a5a35';for(let i=0;i<Math.ceil(w/2);i++){const half=i+1;ctx.fillRect(b.x-half*u,top+i*u,half*2*u,u)}}
 function drawBallMarks(b,S){
+ if(PXL){drawBallMarksPx(b,S);return}
  if(b.tele>0){ctx.lineWidth=2.5;ctx.strokeStyle=rgba('#ffffff',.5+.5*Math.sin(S.t*40));ctx.beginPath();ctx.arc(b.x,b.y,b.r+5,0,TAU);ctx.stroke()}
  if(b.fuse!=null){ctx.lineWidth=2.5;ctx.strokeStyle=rgba(TH.damageText.burn,.6+.4*Math.sin(S.t*30));ctx.beginPath();ctx.arc(b.x,b.y,b.r+4+(1-b.fuse)*6,0,TAU);ctx.stroke()}
  if(b.kind==='stabber'&&b.ready){ctx.lineWidth=1.2;ctx.strokeStyle=rgba(TH.page.chalk,.7);ctx.setLineDash([3,3]);ctx.beginPath();ctx.arc(b.x,b.y,b.r+3,0,TAU);ctx.stroke();ctx.setLineDash([])}
@@ -1470,6 +1509,16 @@ function drawBallMarks(b,S){
  if(b.angry){ctx.lineWidth=2;ctx.strokeStyle=rgba(TH.page.mult,.65+.35*Math.sin(S.t*10));ctx.beginPath();ctx.arc(b.x,b.y,b.r+4,0,TAU);ctx.stroke()}   // an angry pool ball
  if(b.elite){ctx.lineWidth=1.2;ctx.strokeStyle=TH.page.gold;ctx.beginPath();ctx.arc(b.x,b.y,b.r+3.5,0,TAU);ctx.stroke()}
  if(b.shieldOn){const a=Math.atan2(b.vy,b.vx),w=(S.bossDef&&S.bossDef.v.shieldArc)||1.1;ctx.lineCap='round';ctx.lineWidth=8;ctx.strokeStyle=INK;ctx.beginPath();ctx.arc(b.x,b.y,b.r+7,a-w,a+w);ctx.stroke();ctx.lineWidth=5;ctx.strokeStyle=TH.weapons.shield;ctx.beginPath();ctx.arc(b.x,b.y,b.r+7,a-w,a+w);ctx.stroke();ctx.lineCap='butt'}
+}
+function drawBallMarksPx(b,S){
+ if(b.tele>0)pxRingFx(b.x,b.y,b.r+5,2.5,rgba('#ffffff',.5+.5*Math.sin(S.t*40)));
+ if(b.fuse!=null)pxRingFx(b.x,b.y,b.r+4+(1-b.fuse)*6,2.5,rgba(TH.damageText.burn,.6+.4*Math.sin(S.t*30)));
+ if(b.kind==='stabber'&&b.ready)pxRingFx(b.x,b.y,b.r+3,1.2,rgba(TH.page.chalk,.7),null,null,3);
+ if(b.hut&&!IMG['ball.hut'])drawHutRoof(b);
+ if(b.angry)pxRingFx(b.x,b.y,b.r+4,2,rgba(TH.page.mult,.65+.35*Math.sin(S.t*10)));   // an angry pool ball
+ if(b.elite)pxRingFx(b.x,b.y,b.r+3.5,1.2,TH.page.gold);
+ if(b.shieldOn){const a=Math.atan2(b.vy,b.vx),w=(S.bossDef&&S.bossDef.v.shieldArc)||1.1;pxRingFx(b.x,b.y,b.r+7,5,TH.weapons.shield,a-w,a+w,0,INK)}   // The Bulwark's shield
+ if(b.boss&&b.cs==='spin'&&S.bossDef&&S.bossDef.v.gravity>0){const R=S.bossDef.v.gravityCloseRange||150;for(let i=0;i<3;i++){const q=1-((S.t*.7+i/3)%1);pxRingFx(b.x,b.y,b.r+8+(R-b.r)*q,1.5,rgba(b.col,.4*(1-q)+.08),null,null,5)}}   // The Clockwork's gravity: dotted rings drawn in toward it while it spins
 }
 function drawWeapon(b,w){
  ctx.save();
@@ -1516,6 +1565,27 @@ function drawWeapon(b,w){
    Returns null for a round ball, or {a, sx, sy}: scale by sx along angle a and by sy across it. Area is kept, so the ball does not look bigger. */
 const SQ=Object.assign({enabled:true,startSpeed:150,fullSpeed:650,maxStretch:.22,bounceSquash:.2,bounceSeconds:.12},RULES.feel.stretch||{});
 const shapeMem=new Map();   // ball id -> last velocity and any squash still playing
+/* The Pinball's bumpers (12-06, David) are drawn like balls: lit by the mouse light, shaded, casting floor shadows, in the pixel pass. Each keeps a
+   pseudo-ball (B.vb) that the ball drawing code reads. A hit squashes it along the hit's direction by how hard the hit was (B.imp), and it
+   wobbles back (a damped spring); its light pool (frameLights) takes the same shape. b.lit: 1 right after a hit, fading. */
+const BUMP=Object.assign({col:'#d8344c',cap:'#ffd34d',light:'#ffd34d',litSeconds:.22,squashPer:1100,squashMax:.5,wobble:38,damp:7,glow:.3,glowHit:1.4,glowRadius:2.8},TH.bumpers||{});
+const NOBUMP=[];
+function bumperShape(B,S){const t=S.t-(B.hit==null?-9:B.hit);if(!(B.imp>0)||t>.7||reduce)return null;const amt=Math.min(BUMP.squashMax,B.imp/BUMP.squashPer),q=amt*Math.exp(-t*BUMP.damp)*Math.cos(t*BUMP.wobble);
+ return{a:Math.atan2(B.ny,B.nx),sx:Math.max(.35,1-q),sy:1+q*.6}}
+function bumperBalls(S){if(!S.bumpers)return NOBUMP;const out=[];for(const B of S.bumpers){const o=B.vb||(B.vb={alive:true,bumper:true,kind:'bumper',col:BUMP.col,roll:Math.PI,vx:0,vy:0,flash:0,id:-1});
+  o.x=B.x;o.y=B.y;o.r=B.r;const t=S.t-(B.hit==null?-9:B.hit);o.lit=t<BUMP.litSeconds?1-t/BUMP.litSeconds:0;o._sh=bumperShape(B,S);out.push(o)}return out}
+/* The Pinball boss looks like the Pinball augment's glossy blue marble: per-pixel n.l tones from the picture's own blues, a wide gloss, a white
+   specular point and a bright reflected rim on the side away from the light, all following the mouse light. */
+const PINB_HEX=['#0c3d87','#1450aa','#2368d0','#5491ed','#97c1ff','#d8e8ff','#f0f6ff','#ffffff'];let PINB=null;   // rgb made on first use (rgbOf's cache is declared further down)
+function pinTone(nx,ny,lx,ly,lz,hx,hy,hz,lh){const nz=Math.sqrt(Math.max(0,1-nx*nx-ny*ny)),ndl=nx*lx+ny*ly+nz*lz,t=.5+.5*ndl,ndh=Math.max(0,nx*hx+ny*hy+nz*hz);
+ let k=t<.3?0:t<.46?1:t<.62?2:t<.8?3:4;const gl=Math.pow(ndh,10);if(gl>.42&&k>=3)k=gl>.7?6:5;   // the soft gloss sits between the middle and the light
+ if(ndl>.985)k=7;   // 12-06 (David): the brightest point is where the surface faces the light, so a low light puts it out at the edge
+ /* Rim light (12-06, David): the same light as the glint, not a second one. It grows smoothly as the light gets lower: 0 while the glint is near
+    the middle, full brightness once the glint reaches the edge (sideways part of the light about .9), and it wraps further round the lit
+    side as it gets stronger. In stepped tones, "smoothly" means more pixels cross each step as R rises. No rim on the far side. */
+ const nr=Math.hypot(nx,ny);if(lh>.35&&nr>.72){const R=Math.min(1,(lh-.35)/.55),fa=(nx*lx+ny*ly)/(nr*lh),an=Math.max(0,(fa+.35)/1.35),ed=Math.min(1,(nr-.72)/.2),v=R*an*an*ed*(.55+.45*R);
+  if(v>.1)k=Math.max(k,v>.72?7:v>.48?6:v>.28?5:4)}
+ return k}
 function ballShape(b,dt){
  if(!SQ.enabled||reduce)return null;
  const sp=Math.hypot(b.vx,b.vy),span=Math.max(1,SQ.fullSpeed-SQ.startSpeed);
@@ -1543,7 +1613,7 @@ let lpix=null,lpg=null,viewK=0;   // viewK: canvas pixels per arena unit while t
 /* Pixel pass: shadows and ball bodies are worked out pixel by pixel on the small layer, so every edge is hard: no blended in-between colours.
    Same rules as the smooth drawing: tones stepped toward the light, a highlight, a coloured tint from the strongest nearby light, a 1 or 2 pixel
    outline (2 for your ball and bosses), the hit flash, and squash and stretch. Balls with their own sprite are left to drawTop(). */
-const RGB={};
+const RGB={},WHITE3=[255,255,255];
 function rgbOf(c){if(RGB[c])return RGB[c];let m=/^#?([0-9a-f]{6})$/i.exec(c);let v;if(m)v=[0,2,4].map(i=>parseInt(m[1].substr(i,2),16));else{m=/rgba?\(([^)]+)\)/.exec(c);v=m?m[1].split(',').slice(0,3).map(Number):[255,255,255]}return RGB[c]=v}
 /* V is the part of the arena to work out: {ox, oy, w, h} in arena units, with its own small canvas kept on it. The arena itself is PMAIN;
    the your-ball window passes a small square around your ball, on the same pixel grid, so it comes out pixel for pixel the same. */
@@ -1552,36 +1622,48 @@ function pixelPass(S,dt,V){
  V=V||PMAIN;const P=PXL,ox=V.ox,oy=V.oy,W=Math.ceil(V.w/P),H=Math.ceil(V.h/P);
  if(!V.c||V.c.width!==W||V.c.height!==H){V.c=document.createElement('canvas');V.c.width=W;V.c.height=H;V.g=V.c.getContext('2d');V.img=V.g.createImageData(W,H);V.p32=new Uint32Array(V.img.data.buffer)}
  const p32=V.p32;p32.fill(0);
- const put=(i,r,g,b)=>{p32[i]=(255<<24)|(b<<16)|(g<<8)|r};
  // shadows (alpha only, black); the strongest wins where two overlap
- if(BL.shadow)for(const b of S.balls){if(!b.alive)continue;const sh=shadowsFor(b);
+ const BB=bumperBalls(S),ALLB=BB.length?BB.concat(S.balls):S.balls;   // The Pinball's bumpers go first, under the balls
+ if(BL.shadow)for(const b of ALLB){if(!b.alive)continue;const sh=shadowsFor(b);
   for(const[cx,cy,ra,rb,an,al]of sh){const A=Math.round(al*255);if(A<4)continue;const ca=Math.cos(an),sa=Math.sin(an),R_=Math.max(ra,rb);
    const x0=Math.max(0,Math.floor((cx-R_-ox)/P)),x1=Math.min(W-1,Math.ceil((cx+R_-ox)/P)),y0=Math.max(0,Math.floor((cy-R_-oy)/P)),y1=Math.min(H-1,Math.ceil((cy+R_-oy)/P));
    for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const dx=(x+.5)*P+ox-cx,dy=(y+.5)*P+oy-cy,u=(dx*ca+dy*sa)/ra,v=(-dx*sa+dy*ca)/rb;if(u*u+v*v>1)continue;const i=y*W+x,cur=p32[i]>>>24;if(A>cur)p32[i]=A<<24}}}
  // ball bodies
  const A_=TH.arena;
- for(const b of S.balls){if(!b.alive||IMG['ball.'+b.kind])continue;
+ for(const b of ALLB){if(!b.alive||IMG['ball.'+b.kind])continue;
   const C=shades(b.col),D=rgbOf(C.dark),M=rgbOf(C.mid),B=rgbOf(C.base),Lt=rgbOf(C.lit),ls=sampleLight(b),L=ls.dir,r=b.r,sh=b._sh;
+  const bowl=b.kind==='bowling'?rollBall(b):null;   // The Bowling Ball: three finger holes and a marbled swirl that roll with it
+  const pinb=b.kind==='pinballboss'&&BL.shading,PLz=Math.sqrt(Math.max(0,1-L.x*L.x-L.y*L.y)),PLh=Math.hypot(L.x,L.y),PHn=Math.hypot(L.x,L.y,PLz+1)||1,PHx=L.x/PHn,PHy=L.y/PHn,PHz=(PLz+1)/PHn;   // The Pinball's marble
+  const bump=b.bumper?{cap:(b.r*.48)*(b.r*.48),C:[D,M,B,Lt].map((_,k)=>rgbOf(shades(BUMP.cap)[['dark','mid','base','lit'][k]])),lit:b.lit||0}:null;   // bumper: a yellow cap, brighter right after a hit
   const pool=b.kind==='pool'||(b.kind==='eight'&&b.boss)?rollBall(b):null,PW=pool?[D,M,B,Lt].map((_,k)=>rgbOf(shades(POOL_WHITE)[['dark','mid','base','lit'][k]])):null,PC=[D,M,B,Lt];   // pool balls: stripes and number circles roll with the ball
   const OC=rgbOf(b.player||b.twin?A_.playerOutline:b.boss?A_.bossOutline:A_.outline),ow=P;   // one pixel for every ball
   const mx=b.x+L.x*r*.16,my=b.y+L.y*r*.16,bx=b.x+L.x*r*.3,by=b.y+L.y*r*.3,hx=b.x+L.x*r*.45,hy=b.y+L.y*r*.45,wx=hx+L.x*r*.04,wy=hy+L.y*r*.04,hr=Math.max(r*.2,P*.9),wr=Math.max(r*.08,P*.55);
   const T=ls.top,tA=T&&T.w>.05?Math.min(.32,T.w*.16):0,TC=tA?rgbOf(T.col):null,tx=T?b.x+T.x*r*.55:0,ty=T?b.y+T.y*r*.55:0,fl=b.flash>0;
   const ca=sh?Math.cos(sh.a):1,sa=sh?Math.sin(sh.a):0,sx=sh?sh.sx:1,sy=sh?sh.sy:1,ext=r*Math.max(sx,sy)+P;
   const x0=Math.max(0,Math.floor((b.x-ext-ox)/P)),x1=Math.min(W-1,Math.ceil((b.x+ext-ox)/P)),y0=Math.max(0,Math.floor((b.y-ext-oy)/P)),y1=Math.min(H-1,Math.ceil((b.y+ext-oy)/P));
-  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
-   let dx=(x+.5)*P+ox-b.x,dy=(y+.5)*P+oy-b.y;
+  // squared distances instead of Math.hypot and no arrays made per pixel: the same pixels, much less work with many balls (David 12-05: stutter with lots of balls)
+  const r2=r*r,ri2=(r-ow)*(r-ow),mR2=(r*.96)*(r*.96),bR2=(r*.76)*(r*.76),hr2=hr*hr,wr2=wr*wr,tR2=(r*.85)*(r*.85),shade=BL.shading,hl=BL.highlight,FLAT=shade?null:rgbOf(b.col);
+  const mdx=mx-b.x,mdy=my-b.y,bdx=bx-b.x,bdy=by-b.y,hdx=hx-b.x,hdy=hy-b.y,wdx=wx-b.x,wdy=wy-b.y,tdx=tx-b.x,tdy=ty-b.y,OCv=(255<<24)|(OC[2]<<16)|(OC[1]<<8)|OC[0];
+  for(let y=y0;y<=y1;y++){const dy0=(y+.5)*P+oy-b.y;for(let x=x0;x<=x1;x++){
+   let dx=(x+.5)*P+ox-b.x,dy=dy0;
    if(sh){const u=(dx*ca+dy*sa)/sx,v=(-dx*sa+dy*ca)/sy;dx=u*ca-v*sa;dy=u*sa+v*ca}   // back into the ball's round shape
-   const d=Math.hypot(dx,dy);if(d>r)continue;
-   const px=b.x+dx,py=b.y+dy,i=y*W+x;
-   if(d>r-ow){put(i,OC[0],OC[1],OC[2]);continue}
-   let c=D,z=0;if(BL.shading){if(Math.hypot(px-mx,py-my)<r*.96){c=M;z=1}if(Math.hypot(px-bx,py-by)<r*.76){c=B;z=2}
-    if(BL.highlight){if(Math.hypot(px-hx,py-hy)<hr){c=Lt;z=3}if(Math.hypot(px-wx,py-wy)<wr){c=[255,255,255];z=4}}}else{c=rgbOf(b.col);z=2}
+   const d2=dx*dx+dy*dy;if(d2>r2)continue;
+   const i=y*W+x;
+   if(r<=ow||d2>ri2){p32[i]=OCv;continue}
+   let c=D,z=0,e,f;if(shade){e=dx-mdx;f=dy-mdy;if(e*e+f*f<mR2){c=M;z=1}e=dx-bdx;f=dy-bdy;if(e*e+f*f<bR2){c=B;z=2}
+    if(hl){e=dx-hdx;f=dy-hdy;if(e*e+f*f<hr2){c=Lt;z=3}e=dx-wdx;f=dy-wdy;if(e*e+f*f<wr2){c=WHITE3;z=4}}}else{c=FLAT;z=2}
+   if(pinb){const k=pinTone(dx/r,dy/r,L.x,L.y,PLz,PHx,PHy,PHz,PLh);c=(PINB||(PINB=PINB_HEX.map(rgbOf)))[k];z=k>=7?4:Math.min(3,k>>1)}
+   if(bump&&d2<bump.cap&&z<4)c=bump.C[z];
    if(pool&&z<4){const R_=pool,nx=dx/r,ny=dy/r,nz=Math.sqrt(Math.max(0,1-nx*nx-ny*ny)),by_=R_[1]*nx+R_[4]*ny+R_[7]*nz,bz_=R_[2]*nx+R_[5]*ny+R_[8]*nz;   // this pixel in the ball's own frame
     const white=Math.abs(bz_)>.82||(b.stripe&&Math.abs(by_)>.5);c=(white?PW:PC)[z]}
+   if(bowl&&z<4){const R_=bowl,nx=dx/r,ny=dy/r,nz=Math.sqrt(Math.max(0,1-nx*nx-ny*ny)),u=R_[0]*nx+R_[3]*ny+R_[6]*nz,w=R_[1]*nx+R_[4]*ny+R_[7]*nz,h=R_[2]*nx+R_[5]*ny+R_[8]*nz;
+    let hole=-1;for(let q=0;q<3;q++){const Hq=BOWL_HOLES[q],dd=u*Hq[0]+w*Hq[1]+h*Hq[2];if(dd>Hq[3]){hole=dd>Hq[4]?1:0;break}}
+    if(hole>=0)c=BOWL_HOLE[hole];else if(Math.sin(u*6.5+Math.sin(w*5.2+h*2)*2.4)>.8)c=PC[Math.min(3,z+1)]}
    let R0=c[0],G0=c[1],B0=c[2];
-   if(tA&&Math.hypot(px-tx,py-ty)<r*.85){R0=Math.min(255,R0+TC[0]*tA);G0=Math.min(255,G0+TC[1]*tA);B0=Math.min(255,B0+TC[2]*tA)}
+   if(tA){e=dx-tdx;f=dy-tdy;if(e*e+f*f<tR2){R0=Math.min(255,R0+TC[0]*tA);G0=Math.min(255,G0+TC[1]*tA);B0=Math.min(255,B0+TC[2]*tA)}}
    if(fl){R0+=(255-R0)*.8;G0+=(255-G0)*.8;B0+=(255-B0)*.8}
-   put(i,R0|0,G0|0,B0|0)}}
+   if(bump&&bump.lit>0){const q=bump.lit*.6;R0+=(255-R0)*q;G0+=(255-G0)*q;B0+=(255-B0)*q*.6}
+   p32[i]=(255<<24)|((B0|0)<<16)|((G0|0)<<8)|(R0|0)}}}
  V.g.putImageData(V.img,0,0);ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(V.c,ox,oy,V.w,V.h);ctx.restore();
 }
 /* Pixel effects: particles, rings, lightning, cracks and the speed trail are drawn as squares on the same grid as the pixel layer (PXL),
@@ -1591,12 +1673,31 @@ function pxFill(keys,w,col){ctx.fillStyle=col;const s=w*PXL;for(const k of keys)
 function pxDotKey(set,x,y){set.add(Math.floor(x/PXL)+','+Math.floor(y/PXL))}
 function pxLine(set,x1,y1,x2,y2){const n=Math.max(1,Math.ceil(Math.hypot(x2-x1,y2-y1)/(PXL*.7)));for(let i=0;i<=n;i++){const q=i/n;pxDotKey(set,x1+(x2-x1)*q,y1+(y2-y1)*q)}}
 function pxRing(set,x,y,r){const n=Math.max(8,Math.ceil(TAU*r/(PXL*.7)));for(let i=0;i<n;i++){const a=i/n*TAU;pxDotKey(set,x+Math.cos(a)*r,y+Math.sin(a)*r)}}
+/* Pixel circles and arcs for in-game effects (6 Dec 2026, David: effect circles and curves as pixel art): worked out row by row on the
+   pixel grid, so rings have no gaps and no blended edges, and nothing is built per pixel. pxArc: the cells whose centre is within r and
+   more than t pixels in from it; a0/a1 limit it to an arc (radians, clockwise from +x); dash (arena units) skips every other stretch.
+   pxRingFx: the same from a smooth ring's numbers (radius R, line width w), with an optional ink outline. pxDiscFx: a filled disc. */
+function pxArc(x,y,r,t,col,a0,a1,dash){const P=PXL,ri=Math.max(0,r-t*P),ro2=r*r,ri2=ri*ri,full=a1==null||a1-a0>=TAU-1e-6,span=full?TAU:a1-a0;
+ ctx.fillStyle=col;
+ for(let gy=Math.floor((y-r)/P),g1=Math.floor((y+r)/P);gy<=g1;gy++){const cy=(gy+.5)*P-y,c2=cy*cy;if(c2>ro2)continue;
+  const ho=Math.sqrt(ro2-c2),gx0=Math.ceil((x-ho)/P-.5),gx1=Math.floor((x+ho)/P-.5);if(gx1<gx0)continue;
+  let L0=gx0,L1=gx1,R0=1,R1=0;if(c2<ri2){const hi=Math.sqrt(ri2-c2);L1=Math.min(gx1,Math.floor((x-hi)/P-.5));R0=Math.max(gx0,Math.ceil((x+hi)/P-.5));R1=gx1}
+  for(const[u0,u1]of[[L0,L1],[R0,R1]]){if(u1<u0)continue;
+   if(full&&!dash){ctx.fillRect(u0*P,gy*P,(u1-u0+1)*P,P);continue}
+   for(let gx=u0;gx<=u1;gx++){const cx=(gx+.5)*P-x;let d=Math.atan2(cy,cx)-(full?-Math.PI:a0);d=((d%TAU)+TAU)%TAU;if(d>span)continue;
+    if(dash&&Math.floor(d*r/dash)%2)continue;ctx.fillRect(gx*P,gy*P,P,P)}}}}
+function pxRingFx(x,y,R,w,col,a0,a1,dash,ink){const t=Math.max(1,Math.round(w/PXL)),ro=R+w/2;
+ if(ink){const e=a1==null?null:PXL/Math.max(1,ro);pxArc(x,y,ro+PXL,t+2,ink,a1==null?0:a0-e,a1==null?null:a1+e,dash)}
+ pxArc(x,y,ro,t,col,a0,a1,dash)}
+function pxDiscFx(x,y,r,col){pxArc(x,y,r,1e6,col)}
 function pxDisc(set,x,y,r){const R_=Math.max(r,PXL*.5);for(let gy=Math.floor((y-R_)/PXL);gy<=Math.floor((y+R_)/PXL);gy++)for(let gx=Math.floor((x-R_)/PXL);gx<=Math.floor((x+R_)/PXL);gx++)if(Math.hypot((gx+.5)*PXL-x,(gy+.5)*PXL-y)<=R_)set.add(gx+','+gy)}
 function lightLayer(){if(!lpix){lpix=document.createElement('canvas');lpix.width=Math.ceil(AW/PXL);lpix.height=Math.ceil(AH/PXL);lpg=lpix.getContext('2d')}
  lpg.setTransform(1,0,0,1,0,0);lpg.clearRect(0,0,lpix.width,lpix.height);lpg.setTransform(1/PXL,0,0,1/PXL,0,0);return lpg}
 /* Pool balls roll: each keeps a rotation (b.rot, 3 x 3, ball frame to view) turned by how far it moved since the last frame, as if rolling on the
    table without slipping. Stripes are the band around the ball's own y axis; number circles sit at both ends of its z axis. Drawing only. */
 const POOL_WHITE=(TH.page&&TH.page.chalk)||'#f6f0e4';
+/* The Bowling Ball's finger holes: direction in the ball's own frame, then the cosine of the hole's edge and of its darker centre. */
+const BOWL_HOLES=[[0,-.38,.92,.19],[.2,.17,.96,.15],[-.2,.17,.96,.15]].map(([x,y,z,a])=>{const n=Math.hypot(x,y,z);return[x/n,y/n,z/n,Math.cos(a),Math.cos(a*.55)]}),BOWL_HOLE=[[34,22,48],[10,6,16]];
 function rollBall(b){
  if(!b.rot){const a=Math.random()*TAU,c=Math.cos(a),s=Math.sin(a);b.rot=[c,-s,0,s,c,0,0,0,1];b._rx=b.x;b._ry=b.y;b._rn=0}
  const dx=b.x-b._rx,dy=b.y-b._ry,d=Math.hypot(dx,dy);b._rx=b.x;b._ry=b.y;
@@ -1649,6 +1750,7 @@ function frameLights(S,dt){
   if(b.burn>0&&G_.burn)frameL.push({x:b.x,y:b.y,h:G_.burn.height||30,col:G_.burn.color,i:Math.min(G_.burn.max||1,G_.burn.intensity+(G_.burn.perStack||0)*b.burn),r:G_.burn.radius+b.r,src:b});
   if(b.frozen>0&&G_.frozen)frameL.push({x:b.x,y:b.y,h:G_.frozen.height||30,col:G_.frozen.color,i:G_.frozen.intensity,r:G_.frozen.radius+b.r,src:b});
   const bg=b.boss&&LT.bossGlow[b.kind];if(bg)frameL.push({x:b.x,y:b.y,h:bg.height||40,col:bg.color,i:bg.intensity,r:bg.radius+b.r,src:b})}
+ for(const o of bumperBalls(S)){const sh=o._sh;frameL.push({x:o.x,y:o.y,h:22,col:BUMP.light,i:BUMP.glow+BUMP.glowHit*o.lit,r:o.r*BUMP.glowRadius,core:1/BUMP.glowRadius,sh,src:o})}   // The Pinball's bumpers: a pool of light the shape of the bumper, bright after a hit
  if(G_.mark)for(const m of S.marks){const q=1-m.t/(m.t0||1);frameL.push({x:m.x,y:m.y,h:G_.mark.height||40,col:m.src&&m.src.col||G_.mark.color,i:G_.mark.intensity*q,r:G_.mark.radius+m.r})}
 }
 /* How one ball is lit this frame: dir (sideways light direction, length 0 to 1) for shading and the key shadow, key (how strong the mouse light still
@@ -1665,7 +1767,9 @@ function drawLightPass(){
  const a=Math.min(.85,(LT.ambient||0)+dimNow);
  if(a>.01){ctx.fillStyle=rgba('#05030a',a);ctx.fillRect(0,0,AW,AH)}
  if(!frameL.length)return;const c=PXL?lightLayer():ctx;c.save();c.globalCompositeOperation='lighter';
- for(const L of frameL){const al=Math.min(.55,L.i*(L.flash?.22:.14));if(al<.01)continue;const g=c.createRadialGradient(L.x,L.y,0,L.x,L.y,L.r);g.addColorStop(0,rgba(L.col,al));g.addColorStop(.35,rgba(L.col,al*.55));g.addColorStop(1,rgba(L.col,0));c.fillStyle=g;c.fillRect(L.x-L.r,L.y-L.r,L.r*2,L.r*2)}
+ for(const L of frameL){const al=Math.min(.55,L.i*(L.flash?.22:.14));if(al<.01)continue;
+  if(L.core){c.save();c.translate(L.x,L.y);if(L.sh){c.rotate(L.sh.a);c.scale(L.sh.sx,L.sh.sy)}const g=c.createRadialGradient(0,0,0,0,0,L.r);g.addColorStop(0,rgba(L.col,al));g.addColorStop(L.core,rgba(L.col,al*.85));g.addColorStop(Math.min(1,L.core*1.6),rgba(L.col,al*.35));g.addColorStop(1,rgba(L.col,0));c.fillStyle=g;c.fillRect(-L.r,-L.r,L.r*2,L.r*2);c.restore();continue}   // shaped light (bumpers): squashes with its bumper
+  const g=c.createRadialGradient(L.x,L.y,0,L.x,L.y,L.r);g.addColorStop(0,rgba(L.col,al));g.addColorStop(.35,rgba(L.col,al*.55));g.addColorStop(1,rgba(L.col,0));c.fillStyle=g;c.fillRect(L.x-L.r,L.y-L.r,L.r*2,L.r*2)}
  c.restore();if(PXL){ctx.save();ctx.globalCompositeOperation='lighter';ctx.imageSmoothingEnabled=false;ctx.drawImage(lpix,0,0,AW,AH);ctx.restore()}}
 let drawMs=0,slowFor=0;
 function watchFrame(ms,dt){drawMs+=(ms-drawMs)*.05;if(lightMode!=='full'||G.lightChosen||G.phase!=='fight')return;slowFor=drawMs>LT.autoSimpleMs?slowFor+dt:0;
@@ -1686,11 +1790,15 @@ function shadowsFor(b){
  return out}
 function drawShadows(S,g){
  if(!BL.shadow)return;
- for(const b of S.balls){if(!b.alive)continue;for(const[cx,cy,ra,rb,an,al]of shadowsFor(b)){g.fillStyle=rgba('#000000',Math.min(.85,al));g.beginPath();g.ellipse(cx,cy,ra,rb,an,0,TAU);g.fill()}}
+ for(const b of bumperBalls(S).concat(S.balls)){if(!b.alive)continue;for(const[cx,cy,ra,rb,an,al]of shadowsFor(b)){g.fillStyle=rgba('#000000',Math.min(.85,al));g.beginPath();g.ellipse(cx,cy,ra,rb,an,0,TAU);g.fill()}}
 }
 /* The ball itself: three flat tones stepped toward the light, a stripe that rolls with the distance travelled, and a hard highlight. */
 function shadeBall(b,dt,g){
  const C=shades(b.col),ls=sampleLight(b),L=ls.dir,r=b.r;
+ if(b.kind==='pinballboss'){g.save();g.beginPath();g.arc(b.x,b.y,r,0,TAU);g.clip();const P_=['#0c3d87','#1450aa','#2368d0','#5491ed','#97c1ff','#d8e8ff','#f0f6ff'];   // The Pinball: glossy blue marble (smooth drawing)
+  const gr=g.createRadialGradient(b.x+L.x*r*.45,b.y+L.y*r*.45,r*.05,b.x,b.y,r*1.05);gr.addColorStop(0,P_[5]);gr.addColorStop(.25,P_[4]);gr.addColorStop(.45,P_[3]);gr.addColorStop(.7,P_[2]);gr.addColorStop(1,P_[0]);g.fillStyle=gr;g.fillRect(b.x-r,b.y-r,r*2,r*2);
+  {const lh=Math.hypot(L.x,L.y),R=clamp((lh-.35)/.55,0,1);if(R>.02){const a2=Math.atan2(L.y,L.x),sp=.45+1.35*R;g.lineWidth=r*(.08+.1*R);g.strokeStyle=rgba('#f0f6ff',R);g.beginPath();g.arc(b.x,b.y,r*.9,a2-sp,a2+sp);g.stroke()}   // rim light: the glint's own light, growing as the light gets lower
+   g.fillStyle='#ffffff';g.beginPath();g.arc(b.x+L.x*r*.95,b.y+L.y*r*.95,r*.12,0,TAU);g.fill()}g.restore();return}
  if(dt>0){const sp=Math.hypot(b.vx,b.vy);if(sp>1){b.roll=(b.roll||0)+sp*dt/r;b.rollA=Math.atan2(b.vy,b.vx)}}
  g.save();g.beginPath();g.arc(b.x,b.y,r,0,TAU);g.clip();
  g.fillStyle=C.dark;g.fillRect(b.x-r,b.y-r,r*2,r*2);
@@ -1715,6 +1823,7 @@ function drawBody(b,dt,g,sh){
  if(sh)g.restore();
 }
 function drawTop(b,S){
+ if(b.pin){drawPin(b);return}
  const im=IMG['ball.'+b.kind],A=TH.arena,sh=b._sh;
  if(im){
   if(sh){ctx.save();ctx.translate(b.x,b.y);ctx.rotate(sh.a);ctx.scale(sh.sx,sh.sy);ctx.rotate(-sh.a);ctx.translate(-b.x,-b.y)}
@@ -1723,13 +1832,24 @@ function drawTop(b,S){
   if(OPT.ballOutlineOnSprites){ctx.beginPath();ctx.arc(b.x,b.y,b.r,0,TAU);ctx.lineWidth=b.player||b.twin||b.boss?2.6:1.8;ctx.strokeStyle=b.player||b.twin?A.playerOutline:b.boss?A.bossOutline:A.outline;ctx.stroke()}
   if(sh)ctx.restore();
  }
+ if(PXL){const SM=RULES.status||{};   // status rings as pixel art: Poison, Burn, Shock (dashed), Chill, Frozen shell
+  if(b.bleed>0){const a=S.t*2.5;pxRingFx(b.x,b.y,b.r+3.2,2,TH.effects.bleedRing||'#d0283e',a,a+Math.min(TAU,.6+b.bleed*.08))}   // Vampiric Contract
+  if(b.poison>0){const a=S.t*2;pxRingFx(b.x,b.y,b.r+3.2,2,TH.effects.poisonRing,a,a+Math.min(TAU,.6+b.poison*.12))}
+  if(b.burn>0){const a=-S.t*3;pxRingFx(b.x,b.y,b.r+5.8,2,TH.effects.burnRing,a,a+Math.min(TAU,.6+b.burn*.25))}
+  if(b.shock>0)pxRingFx(b.x,b.y,b.r+11,2,TH.effects.shock||'#8fe3ff',Math.PI/2,Math.PI/2+TAU*Math.min(1,b.shock/(SM.shockMax||10)),3);
+  if(b.chill>0)pxRingFx(b.x,b.y,b.r+8.4,2,TH.effects.chill||'#a8e6ff',-Math.PI/2,-Math.PI/2+TAU*Math.min(1,b.chill/(SM.chillMax||10)));
+  if(b.frozen>0){const fc=TH.effects.freeze||'#d9f4ff';pxDiscFx(b.x,b.y,b.r,rgba(fc,.5));pxRingFx(b.x,b.y,b.r,2.2,fc)}
+ }else{
+ if(b.bleed>0){ctx.lineWidth=2;ctx.strokeStyle=TH.effects.bleedRing||'#d0283e';ctx.beginPath();ctx.arc(b.x,b.y,b.r+3.2,S.t*2.5,S.t*2.5+Math.min(TAU,.6+b.bleed*.08));ctx.stroke()}
  if(b.poison>0){ctx.lineWidth=2;ctx.strokeStyle=TH.effects.poisonRing;ctx.beginPath();ctx.arc(b.x,b.y,b.r+3.2,S.t*2,S.t*2+Math.min(TAU,.6+b.poison*.12));ctx.stroke()}
  if(b.burn>0){ctx.lineWidth=2;ctx.strokeStyle=TH.effects.burnRing;ctx.beginPath();ctx.arc(b.x,b.y,b.r+5.8,-S.t*3,-S.t*3+Math.min(TAU,.6+b.burn*.25));ctx.stroke()}
  if(b.shock>0){ctx.lineWidth=2;ctx.strokeStyle=TH.effects.shock||'#8fe3ff';ctx.setLineDash([3,2]);ctx.beginPath();ctx.arc(b.x,b.y,b.r+11,Math.PI/2,Math.PI/2+TAU*Math.min(1,b.shock/((RULES.status&&RULES.status.shockMax)||10)));ctx.stroke();ctx.setLineDash([])}   // Shock: a dashed ring filling toward its max
  if(b.chill>0){const CM=(RULES.status&&RULES.status.chillMax)||10;ctx.lineWidth=2;ctx.strokeStyle=TH.effects.chill||'#a8e6ff';ctx.beginPath();ctx.arc(b.x,b.y,b.r+8.4,-Math.PI/2,-Math.PI/2+TAU*Math.min(1,b.chill/CM));ctx.stroke()}   // Chill: fills toward Freeze
  if(b.frozen>0){ctx.beginPath();ctx.arc(b.x,b.y,b.r,0,TAU);ctx.fillStyle=rgba(TH.effects.freeze||'#d9f4ff',.5);ctx.fill();ctx.lineWidth=2.2;ctx.strokeStyle=TH.effects.freeze||'#d9f4ff';ctx.stroke()}   // Frozen: an icy shell
+ }
  drawBallMarks(b,S);
- if(b.inv>0){ctx.lineWidth=2;ctx.strokeStyle=rgba(TH.page.gold,.8);ctx.setLineDash([4,4]);ctx.beginPath();ctx.arc(b.x,b.y,b.r+4,0,TAU);ctx.stroke();ctx.setLineDash([])}
+ if(b.inv>0&&PXL)pxRingFx(b.x,b.y,b.r+4,2,rgba(TH.page.gold,.8),null,null,4);
+ else if(b.inv>0){ctx.lineWidth=2;ctx.strokeStyle=rgba(TH.page.gold,.8);ctx.setLineDash([4,4]);ctx.beginPath();ctx.arc(b.x,b.y,b.r+4,0,TAU);ctx.stroke();ctx.setLineDash([])}
  if(OPT.showHpOnBalls===false||b.r<8)return;
  let fs=Math.max(7,b.r*.84)*DFS,tc=dark(b.col)?TH.page.chalk:TH.page.ink;
  const outlined=!im&&(b.kind==='eight'||b.kind==='pool');if(outlined){tc=TH.page.chalk;fs=Math.max(7,b.r*.7)*DFS}   // pool balls: the circles roll, so the HP number gets an outline instead
@@ -1739,6 +1859,7 @@ function drawTop(b,S){
  else ctx.fillStyle=b.flash>0?TH.page.ink:tc;
  ctx.fillText(s,b.x,b.y+fs*.07);
 }
+const JUMP=Object.assign({height:44,rise:.72,grow:.2,shake:16,dust:46},RULES.feel.gavelJump||{});   // The Gavel's leap and landing (rules.feel.gavelJump)
 function draw(dt){
  const S=G.S,k=cv.width/AW,A=TH.arena;
  ctx.setTransform(k,0,0,k,0,0);ctx.imageSmoothingEnabled=OPT.smoothImages!==false;
@@ -1747,18 +1868,28 @@ function draw(dt){
  if(shake>0){ctx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);shake=Math.max(0,shake-dt*22)}
  if(IMG.floor)ctx.drawImage(IMG.floor,0,0,AW,AH);
  else if(A.dotsOpacity>0){ctx.fillStyle=rgba(A.dots,A.dotsOpacity);for(let x=30;x<AW;x+=30)for(let y=30;y<AH;y+=30)ctx.fillRect(x-1,y-1,2,2)}
- for(const m of S.marks){const c=m.src.col;ctx.beginPath();ctx.arc(m.x,m.y,m.r,0,TAU);ctx.fillStyle=rgba(c,.1+.2*(1-m.t/(m.t0||1)));ctx.fill();ctx.lineWidth=1.5;ctx.strokeStyle=c;ctx.setLineDash([5,5]);ctx.stroke();ctx.setLineDash([])}
+ for(const m of S.marks){const c=m.src.col;if(PXL){const q=1-m.t/(m.t0||1);pxDiscFx(m.x,m.y,m.r,rgba(c,.1+.2*q));pxDiscFx(m.x,m.y,m.r*q,rgba(c,.12));pxRingFx(m.x,m.y,m.r,1.5,c,null,null,5);continue}   // strike and slam warnings: pixel disc, a pixel core growing to the rim, dashed pixel rim
+  ctx.beginPath();ctx.arc(m.x,m.y,m.r,0,TAU);ctx.fillStyle=rgba(c,.1+.2*(1-m.t/(m.t0||1)));ctx.fill();ctx.lineWidth=1.5;ctx.strokeStyle=c;ctx.setLineDash([5,5]);ctx.stroke();ctx.setLineDash([])}
  for(let i=cracks.length-1;i>=0;i--){const c=cracks[i];c.l-=dt;if(c.l<=0){cracks.splice(i,1);continue}ctx.globalAlpha=Math.min(1,c.l/c.m*1.6);ctx.lineJoin='round';ctx.lineCap='round';
   if(PXL){const k=new Set();for(let j=1;j<c.pts.length;j++)pxLine(k,c.pts[j-1][0],c.pts[j-1][1],c.pts[j][0],c.pts[j][1]);const o=new Set();for(const q of k){const[a,b]=q.split(',').map(Number);for(const[u,v]of[[1,0],[-1,0],[0,1],[0,-1]])o.add((a+u)+','+(b+v))}pxFill(o,1,INK);pxFill(k,1,c.c)}
   else{ctx.beginPath();ctx.moveTo(c.pts[0][0],c.pts[0][1]);for(let k=1;k<c.pts.length;k++)ctx.lineTo(c.pts[k][0],c.pts[k][1]);ctx.lineWidth=4.5;ctx.strokeStyle=INK;ctx.stroke();ctx.lineWidth=1.8;ctx.strokeStyle=c.c;ctx.stroke()}ctx.globalAlpha=1;ctx.lineCap='butt'}
  const pl=S.player;
  if(pl.alive&&pl.spd>330){trail.push({x:pl.x,y:pl.y});if(trail.length>12)trail.shift();trail.forEach((q,i)=>{if(PXL){const k=new Set();pxDisc(k,q.x,q.y,pl.r*(i/12));pxFill(k,1,rgba(pl.col,i/12*.25))}else{ctx.beginPath();ctx.arc(q.x,q.y,pl.r*(i/12),0,TAU);ctx.fillStyle=rgba(pl.col,i/12*.25);ctx.fill()}})}else if(trail.length)trail.shift();
- for(const b of S.balls)if(b.alive&&b.healT&&b.healT.alive){ctx.lineWidth=2;ctx.strokeStyle=rgba(DT.heal,.6);ctx.beginPath();ctx.moveTo(b.x,b.y);ctx.lineTo(b.healT.x,b.healT.y);ctx.stroke()}
+ for(const b of S.balls)if(b.alive&&b.healT&&b.healT.alive&&PXL){const k=new Set();pxLine(k,b.x,b.y,b.healT.x,b.healT.y);pxFill(k,1,rgba(DT.heal,.6))}
+ else if(b.alive&&b.healT&&b.healT.alive){ctx.lineWidth=2;ctx.strokeStyle=rgba(DT.heal,.6);ctx.beginPath();ctx.moveTo(b.x,b.y);ctx.lineTo(b.healT.x,b.healT.y);ctx.stroke()}
+ {const b=S.boss;if(b&&b.alive&&b.kind==='pinballboss'&&b.spd0){const sp=Math.hypot(b.vx,b.vy),T=b._tr||(b._tr=[]),n=Math.round(Math.min(16,Math.max(0,(sp/b.spd0-1.3)*4)));   // The Pinball: a longer trail the faster it goes
+  if(n>0&&dt>0){T.push({x:b.x,y:b.y});while(T.length>n)T.shift()}else if(T.length)T.shift();
+  T.forEach((q,i)=>{const f=(i+1)/(T.length+1),col=rgba('#5491ed',f*.4);if(PXL){const k=new Set();pxDisc(k,q.x,q.y,b.r*(.35+.6*f));pxFill(k,1,col)}else{ctx.beginPath();ctx.arc(q.x,q.y,b.r*(.35+.6*f),0,TAU);ctx.fillStyle=col;ctx.fill()}})}}
  drawArenaRules(S);frameLights(S,dt);
+ const lifted=[];for(const b of S.balls){if(!b.alive||!b.jump)continue;const u=clamp((S.t-b.jump.t0)/(b.jump.T||1),0,1),H=JUMP.height,z=u<JUMP.rise?H*Math.sin(u/JUMP.rise*Math.PI/2):H*(1-Math.pow((u-JUMP.rise)/(1-JUMP.rise),2));   // The Gavel's leap
+  const sa=.45*(1-.55*z/H),sr=b.r*(1-.35*z/H);if(PXL)pxDiscFx(b.x,b.y+b.r*.55,sr,rgba('#000000',sa));else{ctx.fillStyle=rgba('#000000',sa);ctx.beginPath();ctx.ellipse(b.x,b.y+b.r*.55,sr,sr*.45,0,0,TAU);ctx.fill()}
+  lifted.push([b,b.y,b.r]);b.y-=z;b.r*=1+JUMP.grow*z/H}
  for(const b of S.balls)if(b.alive)b._sh=ballShape(b,dt);
  if(PXL)pixelPass(S,dt);   // shadows and ball bodies as hard-edged pixel art
- else{drawShadows(S,ctx);for(const b of S.balls)if(b.alive&&!IMG['ball.'+b.kind])drawBody(b,dt,ctx,b._sh)}
+ else{drawShadows(S,ctx);for(const o of bumperBalls(S)){drawBody(o,0,ctx,o._sh);ctx.save();if(o._sh){ctx.translate(o.x,o.y);ctx.rotate(o._sh.a);ctx.scale(o._sh.sx,o._sh.sy);ctx.rotate(-o._sh.a);ctx.translate(-o.x,-o.y)}ctx.beginPath();ctx.arc(o.x,o.y,o.r*.48,0,TAU);ctx.fillStyle=o.lit>0?'#fff6c8':BUMP.cap;ctx.fill();ctx.restore()}   // bumpers under the balls
+  for(const b of S.balls)if(b.alive&&!IMG['ball.'+b.kind])drawBody(b,dt,ctx,b._sh)}
  for(const b of S.balls){if(!b.alive)continue;drawTop(b,S);for(const w of b.ws)drawWeapon(b,w)}
+ for(const[b,y,r]of lifted){b.y=y;b.r=r}
  for(const p of S.projs){const im=IMG[p.team===0?'proj.player':'proj.enemy'];ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.ang||0);
   if(p.bolt){const c=TH.weapons.lightning||TH.effects.lightning||'#ffe66d';ctx.lineJoin='round';ctx.beginPath();ctx.moveTo(-12,-3);ctx.lineTo(-4,2);ctx.lineTo(0,-2);ctx.lineTo(8,3);ctx.lineTo(12,0);
    ctx.lineWidth=6;ctx.strokeStyle=INK;ctx.stroke();ctx.lineWidth=3;ctx.strokeStyle=c;ctx.stroke();ctx.fillStyle=c;ctx.beginPath();ctx.arc(12,0,3.4,0,TAU);ctx.fill()}   // The Storm's lightning arrow
@@ -1787,17 +1918,31 @@ function draw(dt){
  if(S.preview||S.demo){ctx.font='9px '+FONT_B;ctx.fillStyle=rgba(TH.page.chalk,.55);ctx.textAlign='center';ctx.fillText(S.preview?TX.warmup:TX.demo,AW/2,AH-10)}
 }
 const clampX=x=>clamp(x,14,AW-14);
+/* The Bowling Ball's pins, seen from above: the white belly is the ball itself (pixel pass); on top, two red neck stripes and the small white head. */
+const PIN_RED=(TH.effects&&TH.effects.pinStripe)||'#d62828';
+function drawPin(b){const r=b.r;
+ if(PXL){pxRingFx(b.x,b.y,r*.66,PXL,PIN_RED);pxRingFx(b.x,b.y,r*.66-PXL*2,PXL,PIN_RED);pxDiscFx(b.x,b.y,r*.34,rgba(INK,.55));pxDiscFx(b.x,b.y,r*.34-PXL*.6,'#ffffff');return}
+ ctx.lineWidth=1.4;ctx.strokeStyle=PIN_RED;for(const k of[.66,.5]){ctx.beginPath();ctx.arc(b.x,b.y,r*k,0,TAU);ctx.stroke()}
+ ctx.beginPath();ctx.arc(b.x,b.y,r*.34,0,TAU);ctx.fillStyle='#ffffff';ctx.fill();ctx.lineWidth=1;ctx.strokeStyle=rgba(INK,.55);ctx.stroke()}
+/* The Bowling Ball's time stop: the room turns cold and still, everything frozen gets a dotted ring, and a dashed line marks its roll at you. */
+function drawBowl(S){const W=S.bowl,b=S.boss,p=S.player;if(!W||!b||!b.alive||!W.stop)return;
+ const q=Math.min(1,W.t/.25);ctx.fillStyle=rgba(TH.effects.timeStop||'#8f84c9',.16*q);ctx.fillRect(0,0,AW,AH);
+ const len=Math.hypot(p.x-b.x,p.y-b.y),c=rgba('#ffffff',.55+.3*Math.sin(S.t*14));
+ if(PXL){const k=new Set();for(let d=b.r+6;d<len-p.r-4;d+=11)pxLine(k,b.x+W.dx*d,b.y+W.dy*d,b.x+W.dx*Math.min(d+5,len-p.r-4),b.y+W.dy*Math.min(d+5,len-p.r-4));pxFill(k,1,c)}
+ else{ctx.setLineDash([5,6]);ctx.lineWidth=1.5;ctx.strokeStyle=c;ctx.beginPath();ctx.moveTo(b.x+W.dx*(b.r+6),b.y+W.dy*(b.r+6));ctx.lineTo(p.x-W.dx*(p.r+4),p.y-W.dy*(p.r+4));ctx.stroke();ctx.setLineDash([])}
+ for(const o of S.balls)if(o.alive&&o!==b&&!o.pin){if(PXL)pxRingFx(o.x,o.y,o.r+3,1.2,rgba('#d8d0ff',.7),null,null,3);else{ctx.setLineDash([3,3]);ctx.lineWidth=1.2;ctx.strokeStyle=rgba('#d8d0ff',.7);ctx.beginPath();ctx.arc(o.x,o.y,o.r+3,0,TAU);ctx.stroke();ctx.setLineDash([])}}}
 
 /* Updates the few HTML bits that change during a fight: the Power × Mult readout, HP bar, ramp line, augment flashes. */
 function liveDom(){
  const S=G.S;if(!S||S.preview||!['fight','payout','over','victory'].includes(G.phase))return;
  if(G.phase==='fight'&&S.last&&S.last.n!==lastN){lastN=S.last.n;const L=S.last;const rp=$('#roP'),rm=$('#roM'),d=$('#roD');if(rp)rp.textContent=num(L.p);if(rm)rm.textContent='×'+num(L.m);if(d){d.textContent=fmt(L.d)+(L.c?'!':'');const box=d.closest('.ro');   // the Last hit box lights up gold on every hit (brighter, with a pop, on a crit)
-   if(box){box.classList.remove('hot','hotc');void box.offsetWidth;box.classList.add(L.c?'hotc':'hot');clearTimeout(box._ht);box._ht=setTimeout(()=>box.classList.remove('hot','hotc'),L.c?220:140)}}
-  if(d&&!reduce){d.classList.remove('bump');void d.offsetWidth;d.classList.add('bump')}}
+   const tn=performance.now();   // restarting the flash forces a page layout, so with many balls hitting it restarts at most every 90 ms (a crit can still take over a plain flash)
+   if(box&&(!(tn-(box._hn||0)<90)||(L.c&&!box._hc))){box._hn=tn;box._hc=L.c;box.classList.remove('hot','hotc');void box.offsetWidth;box.classList.add(L.c?'hotc':'hot');clearTimeout(box._ht);box._ht=setTimeout(()=>box.classList.remove('hot','hotc'),L.c?220:140);
+    if(!reduce){d.classList.remove('bump');void d.offsetWidth;d.classList.add('bump')}}}}
  if(++liveTick%4)return;
  const run=G.run,p=S.player,hf=$('#hpfill');
  if(G.admin){const n=$('#adm-note');if(n){const s=impactNote();if(n.textContent!==s)n.textContent=s}}
- if(hf){liveStats(S);hf.style.width=clamp(p.hp/p.maxhp*100,0,100)+'%';$('#hptxt').textContent=fmt(Math.max(0,p.hp))+' / '+fmt(p.maxhp);
+ if(hf){liveStats(S);hf.style.width=clamp(p.hp/p.maxhp*100,0,100)+'%';{const hb=$('#hpblood');if(hb){const bw=p.blood>0?clamp(Math.min(p.blood,Math.max(0,p.hp))/p.maxhp*100,0,100):0;hb.style.width=bw+'%';hb.hidden=!(bw>0)}}$('#hptxt').textContent=fmt(Math.max(0,p.hp))+' / '+fmt(p.maxhp);
   const R=S.ramp,N=TX.statNames,bits=[];if(R.pow)bits.push('+'+num(R.pow)+' '+N.power);if(R.mult)bits.push('+'+num(R.mult)+' '+N.mult);if(R.spin>1)bits.push('+'+Math.round((R.spin-1)*100)+'% '+N.spin);if(R.reach)bits.push('+'+Math.round(R.reach)+' '+N.reach);if(R.arrows>=1)bits.push('+'+Math.floor(R.arrows)+' '+TX.arrows);if(R.spd>0)bits.push('+'+Math.round(R.spd*100)+'% '+N.speed);if(R.crit>0)bits.push('+'+Math.round(R.crit*100)+'% '+N.crit);if(R.armor>0)bits.push('+'+num(R.armor)+' '+N.armor);
   $('#rampline').innerHTML='<b>'+TX.rampLabel+'</b> '+(bits.length?rich(bits.join(', ')):TX.rampNothing)+(S.chill<1?' · '+t('chilled',{percent:Math.round(S.chill*100)}):'')}
  {const ev=$('#evtrack');if(ev){const C=S.count||{},v={hits:C.hits||0,bounces:C.bounces||0,crits:C.crits||0,collisions:(C.collisions||0)+(C.enemyCollisions||0),kills:C.kills||0},top=Math.max(...Object.values(v));

@@ -45,15 +45,33 @@ function bounceShake(B,k,x){if(B&&B.enabled!==false&&k>0&&x>0&&!H.reduce()&&H.sp
    enemies and bosses through core's onEnemyWall event. A boss bounces like your ball does: shake (times bounceShake.bosses) and a puff
    scaled by its size or speed; a boss too small or slow for that, and every other enemy, gets the subtle puff (bounceParticles.others pixels). */
 const coreFire=fire;
-function enemyBounceLook(S,b){if(!H||!(S.juice||S.preview))return;const BP=RULES.feel.bounceParticles,B=RULES.feel.bounceShake,k=b.boss?bounceK(b):0;
- if(k>0)bounceShake(B,k,B&&B.bosses!=null?B.bosses:1);
+/* Every boss shakes the screen on every wall bounce (David, 6 Dec 2026: "more menacing, the big bosses even more so like the Bulwark"):
+   at least bossMin, rising with the boss's size to 1 at bossSizeFull (bossSizeFrom and below: bossMin), and big bosses shake up to
+   1 + bossBigBoost times as hard (the Bulwark 14 px, a small boss about 3 px). A fast boss uses its speed if that is more. */
+function bossK(b){const B=RULES.feel.bounceShake;if(!B)return 0;const sk=clamp(((b.r||0)-(B.bossSizeFrom||25))/((B.bossSizeFull||42)-(B.bossSizeFrom||25)),0,1),mn=B.bossMin!=null?B.bossMin:.25;
+ return {k:Math.max(bounceK(b),mn+(1-mn)*sk),big:1+(B.bossBigBoost||0)*sk}}
+function enemyBounceLook(S,b){if(!H||!(S.juice||S.preview))return;const BP=RULES.feel.bounceParticles,B=RULES.feel.bounceShake,q=b.boss?bossK(b):null,k=q?q.k:0;
+ if(k>0)bounceShake(B,k,(B&&B.bosses!=null?B.bosses:1)*q.big);
  if(BP&&BP.enabled!==false)bouncePuff(b,k,BP,!(k>0))}
+/* Brute charges and Grunt rams (David, 6 Dec 2026): a shake when the dash slams into a wall or into one of your balls.
+   Amounts in rules.feel.dashShake (px). Brute: the charge ending on a wall (it stuns itself) or hitting you. Grunt (endless rams): each wall
+   bounce along its marked path and the hit. */
+function dashShake(S,v){const D=RULES.feel.dashShake;if(!H||!D||D.enabled===false||!(S.juice||S.preview)||!(v>0)||H.reduce())return;
+ const B=RULES.feel.bounceShake;if(H.speed()>((B&&B.maxGameSpeed)||4))return;H.shake(v)}
+if(typeof ENEMY_CODE!=='undefined'){
+ const br=ENEMY_CODE.brute,gr=ENEMY_CODE.grunt,D=()=>RULES.feel.dashShake||{};
+ if(br&&br.onWall){const o=br.onWall;br.onWall=function(S,b,v){const was=b.charging;o.call(this,S,b,v);if(was)dashShake(S,D().bruteWall)}}
+ if(gr&&gr.onWall){const o=gr.onWall;gr.onWall=function(S,b,v){const was=b.ram;o.call(this,S,b,v);if(was)dashShake(S,D().gruntWall)}}
+ const coreEnemyHit=enemyHit;
+ enemyHit=function(S,att,t,pow,pierce){const dash=S.esrc==='body'&&att&&t&&t.team===0?(att.kind==='brute'&&att.charging?'brute':att.kind==='grunt'&&att.ram?'grunt':null):null;
+  const r=coreEnemyHit(S,att,t,pow,pierce);if(dash)dashShake(S,D()[dash+'Hit']);return r};
+}
 fire=function(S,hook,x){
  const r=coreFire(S,hook,x);
  if(hook==='onEnemyWall'&&x&&x.ball)enemyBounceLook(S,x.ball);
  return r};
 /* The warm-up fight's bounces (core's wallLook, which triggers nothing there): the same look as in a real fight. Minis are watched below. */
-wallLook=function(S,b){if(b.player||b.twin)yourBounceLook(S,b);else if(b.team===1)enemyBounceLook(S,b)};
+wallLook=function(S,b){if(b.player||b.twin)yourBounceLook(S,b);else if(b.team===1||b.pin)enemyBounceLook(S,b)};   // b.pin: The Bowling Ball's pins (core calls this for their bounces in real fights too)
 /* Earthquake (5 Dec 2026): its quake also throws a big burst of pixels off the wall it hit, in the quake colour, your ball's colour and white,
    with a ring (bounceParticles.quake pixels). Its shake is the augment's own shake value. */
 const coreFx=fx;
@@ -108,7 +126,7 @@ let clock=0;           // real seconds, for stacking windows and the combo
 const now=()=>performance.now()/1000;
 const TAU=Math.PI*2,GOLD='#ffd23f',GOLD_HI='#fff4b0',GOLD_LO='#ff9f1c';
 const clamp=(v,a,b)=>v<a?a:v>b?b:v;
-const DOT=new Set(['poison','burn','siphon']);
+const DOT=new Set(['poison','burn','siphon','bleed']);
 const group=k=>k==='weapon'||k==='proj'||k==='body'||k==='aoe'||k==='mini'?'hit':k;
 
 function init(h){H=h}
@@ -167,7 +185,7 @@ function take(S,f,o){
 /* Following (5 Dec 2026): hit numbers rise from just above the ball they hit and move with it. Poison, Burn and Siphon keep one running
    total per ball beside it (Poison and Siphon left, Burn right) while the ticks keep coming, fading DOT_HOLD s after the last.
    No overlap: newest numbers keep their place, older ones are pushed up out of the way (smoothly). */
-const DOT_GAP=1.1,DOT_HOLD=.75,DOT_SIDE={poison:-1,burn:1,siphon:-1};
+const DOT_GAP=1.1,DOT_HOLD=.75,DOT_SIDE={poison:-1,burn:1,siphon:-1,bleed:1};
 function burst(x,y,count,big){
  const cols=[GOLD,GOLD,GOLD_HI,'#ffffff',GOLD_LO];
  for(let i=0;i<count;i++){const a=Math.random()*TAU,v=(big?120:90)+Math.random()*(big?220:140),l=.35+Math.random()*.35;

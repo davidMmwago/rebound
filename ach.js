@@ -86,6 +86,8 @@ const FLAGS={
  orderCourt:(e)=>e.won&&e.boss==='gavel'&&!e.S.ach.gavelSlams,
  clockStopper:(e,v)=>e.won&&e.boss==='clockwork'&&(e.S.count.clockSpins||0)<=v.spins,
  runTable:(e)=>e.won&&e.boss==='eight'&&!(e.S.count.stalled||0),
+ beatBowling:(e)=>e.won&&e.boss==='bowling',   // hidden bosses (12-06): secret achievements
+ beatPinball:(e)=>e.won&&e.boss==='pinballboss',
  twoOfMe:(e)=>e.won&&e.S.balls.some(b=>b.twin&&b.alive)&&e.S.player.alive,
  jackpot:(e)=>e.won&&e.run.augs.some(a=>a.id==='jackpot'&&AUG.jackpot&&(a.f.g||0)>=AUG.jackpot.v.max),
  maxInterest:(e)=>e.won&&e.S.ach.interest>0&&e.S.ach.interest>=e.run.intCap,

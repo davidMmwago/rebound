@@ -11,7 +11,7 @@ function validateGameData(D){
  const keys=o=>Object.keys(o).filter(k=>k[0]!=='_');
  const num=(o,k,path)=>{if(!isNum(o[k]))out.push(path+'.'+k+' must be a number (found '+show(o[k])+')')};
  const str=(o,k,path)=>{if(!isStr(o[k])||!o[k])out.push(path+'.'+k+' must be text in quotes (found '+show(o[k])+')')};
- const GLOBALS=['miniPower','miniMax','poisonDps','burnDps','critMult','armorCap','chillSlow','chillMax','freezeSeconds','burnPower','shockPct','shockMax','lightningPct','lightningMax'];
+ const GLOBALS=['miniPower','miniMax','poisonDps','burnDps','critMult','armorCap','chillSlow','chillMax','freezeSeconds','burnPower','shockPct','shockMax','lightningPct','lightningMax','bleedPct','bleedBoss','bleedFade'];
  const holes=(text,vals,path,extra)=>{if(!isStr(text))return;(text.match(/\{(\w+)\}/g)||[]).forEach(m=>{const k=m.slice(1,-1);
   if(!(vals&&k in vals)&&!GLOBALS.includes(k)&&!(extra||[]).includes(k))out.push(path+' uses the placeholder '+m+' but there is no "'+k+'" in its values')})};
 
@@ -76,7 +76,7 @@ function validateGameData(D){
     const cw=w=>isObj(c.weaponText)&&isStr(c.weaponText[w])?c.weaponText[w]:c.text;
     const T=[[o.text,c.text]].concat(isObj(o.weaponText)?keys(o.weaponText).map(w=>[o.weaponText[w],cw(w)]):[]);for(const [t,ct] of T)if(isStr(t)&&!t.includes(ct))out.push(p+'.cap.text '+show(ct)+' must appear word for word in the card text ('+show(t)+'), so players see the cap')}}
   if(!rarNames.includes(o.rarity))out.push(p+'.rarity is '+show(o.rarity)+' but must be one of: '+rarNames.join(', '));
-  if(!Array.isArray(o.tags))out.push(p+'.tags must be a list in [ ]');if('needs' in o&&o.needs!=='blade'&&o.needs!=='melee')out.push(p+'.needs can only be "blade" or "melee"');
+  if(!Array.isArray(o.tags))out.push(p+'.tags must be a list in [ ]');if('needs' in o&&o.needs!=='blade'&&o.needs!=='melee'&&o.needs!=='ranged')out.push(p+'.needs can only be "blade", "melee" or "ranged"');
   if(!isObj(o.values))out.push(p+'.values must be an object in { } (use {} if it has no numbers)');else{for(const f of keys(o.values))num(o.values,f,p+'.values');holes(o.text,o.values,p+'.text')}}
 
  const tuneLook=(o,p)=>{if('color' in o&&!/^#[0-9a-fA-F]{6}$/.test(o.color))out.push(p+'.color must be a colour like "#8fd3ff"');for(const f of['stat','tip'])if(f in o&&typeof o[f]!=='string')out.push(p+'.'+f+' must be text in quotes');if('cost' in o)num(o,'cost',p);if('costStep' in o)num(o,'costStep',p)};
@@ -90,7 +90,7 @@ function validateGameData(D){
 
  // consumables (optional)
  if('consumables' in D){if(!isObj(D.consumables))out.push('"consumables" must be an object');else for(const k of keys(D.consumables)){const p='consumables.'+k,o=D.consumables[k];if(!isObj(o)){out.push(p+' must be an object');continue}
-  str(o,'name',p);str(o,'text',p);num(o,'cost',p);if('costGrowth' in o&&!(isNum(o.costGrowth)&&o.costGrowth>=1))out.push(p+'.costGrowth must be a number of 1 or more (each one bought multiplies the next price)');if('needs' in o&&o.needs!=='blade')out.push(p+'.needs can only be "blade"');if(!isObj(o.values))out.push(p+'.values must be an object in { }');else{for(const f of keys(o.values))num(o.values,f,p+'.values');holes(o.text,o.values,p+'.text')}}}
+  str(o,'name',p);str(o,'text',p);num(o,'cost',p);if('costGrowth' in o&&!(isNum(o.costGrowth)&&o.costGrowth>=1))out.push(p+'.costGrowth must be a number of 1 or more (each one bought multiplies the next price)');if('needs' in o&&o.needs!=='blade'&&o.needs!=='melee'&&o.needs!=='ranged')out.push(p+'.needs can only be "blade", "melee" or "ranged"');if(!isObj(o.values))out.push(p+'.values must be an object in { }');else{for(const f of keys(o.values))num(o.values,f,p+'.values');holes(o.text,o.values,p+'.text')}}}
  if('consumables' in R){if(!isObj(R.consumables))out.push('rules.consumables must be an object');else for(const k of keys(R.consumables))num(R.consumables,k,'rules.consumables')}
  // trophies
  for(const k of keys(D.trophies)){const p='trophies.'+k,o=D.trophies[k];if(!isObj(o)){out.push(p+' must be an object');continue}if('weight' in o)num(o,'weight',p);
