@@ -300,7 +300,7 @@ function renderAch(){
    if(!hide&&p.bar&&!done){const have=Math.min(p.have,p.need),pct=p.need>0?Math.min(100,have/p.need*100):0,lv=p.live!=null&&G.run&&!G.run.admin?Math.min(p.need,p.live):null,lp=lv!=null?Math.min(100,lv/p.need*100):0;
     bar=`<div class="ach-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${p.need}" aria-valuenow="${have}"><i style="width:${pct.toFixed(1)}%"></i>${lv!=null&&lv>0?`<u style="width:${lp.toFixed(1)}%"></u>`:''}</div>
      <div class="ach-num"><span>${esc(achFmt(have))} / ${esc(achFmt(p.need))}</span></div>`}
-   const note=!done&&first?`<div class="ach-when redo">${esc(TX.achRedo)}</div>`:'';   // earned before, then an update added more to do
+   const note=!done&&first&&!d.noRedo?`<div class="ach-when redo">${esc(TX.achRedo)}</div>`:'';   // earned before, then an update added more to do (noRedo: never say so, e.g. Rogues' Gallery, so hidden bosses stay hidden)
    rows+=`<li class="ach${done?' done':''}${hide?' secret':''}${d.id===G.achHit?' hit':''}" data-id="${esc(d.id)}">${done?ACH_ICON:ACH_SIL}<div class="ach-body"><div class="ach-top"><b>${esc(name)}</b></div><p>${esc(text)}</p>${bar}${note}</div></li>`}
   if(rows)h+=`<h4 class="set-sub">${esc(ACH_GROUPS[g]||g)} <span>${gd}/${list.length}</span></h4><ul>${rows}</ul>`}
  h+=`</div><div class="row end"><button class="go back" data-act="ach-close">${esc(TX.achClose)}</button></div></div>`;

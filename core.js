@@ -134,7 +134,8 @@ function ramTick(S,b,dt,v,freq){
 /* One of The Eight Ball's pool balls: n 1 to 7 solid, 9 to 15 striped. All the same size and HP; big ones (bigRadiusX, bigHpX) ram along
    marked paths. Bumping your ball shoves it with solidImpact or stripeImpact (and marks it as knocked, for the pockets). */
 function poolBall(S,n,x,y,big){const P=ENEMY.pool,pv=P.v,cols=DATA.theme.poolBalls||['#f2c230','#2457d6','#d83a3a','#7b3fb0','#f08a24','#22984a','#8a2a2a'];
- const EV=(BOSS.eight&&BOSS.eight.v)||{},e=spawnEnemy(S,'pool',x,y,{hp:P.hp*S.hs*(big?pv.bigHpX:1)*(n>8?(pv.stripeHpX||1):1)*(EV.ballHpPercent||100)/100,r:P.r*(big?pv.bigRadiusX:1)});if(EV.ballDamagePercent!=null)e.dmgMul=EV.ballDamagePercent/100;   // 12-06: longer, not hardere.num=n;e.stripe=n>8;if(e.stripe)e.armor+=(pv.stripeArmor||0)*S.ds;e.col=cols[(n>8?n-9:n-1)%cols.length];
+ const EV=(BOSS.eight&&BOSS.eight.v)||{},e=spawnEnemy(S,'pool',x,y,{hp:P.hp*S.hs*(big?pv.bigHpX:1)*(n>8?(pv.stripeHpX||1):1)*(EV.ballHpPercent||100)/100,r:P.r*(big?pv.bigRadiusX:1)});if(EV.ballDamagePercent!=null)e.dmgMul=EV.ballDamagePercent/100;   // 12-06: longer, not harder
+ e.num=n;e.stripe=n>8;if(e.stripe)e.armor+=(pv.stripeArmor||0)*S.ds;e.col=cols[(n>8?n-9:n-1)%cols.length];
  e.impact=e.stripe?pv.stripeImpact:pv.solidImpact;e.big=!!big;e.vx=e.vy=0;e.pause=pv.rackPause;if(big)e.m=e.r*e.r/324;return e}
 function ramWall(S,b,v){if(b.ram&&++b.ram.n>=v.ramBounces)endRam(b)}
 const ENEMY_CODE={
@@ -264,7 +265,8 @@ const BOSS_CODE={
     pass through enemies. The Talisman does not stop it. */
  pinballboss:{onSpawn(S,b,v){b.spd0=b.spd;b.body0=b.body;b.pramp=0;b.pnext=0;S.bumpers=[];S.pinStun=0;S.pinStunCd=0;BOSS_CODE.pinballboss.add(S,v,v.bumpers);S.bossNote=''},
   add(S,v,n){const L=[[.5,.25],[.5,.75],[.25,.5],[.75,.5]];while(S.bumpers.length<Math.min(n,L.length)){const q=L[S.bumpers.length],B={x:AW*q[0],y:AH*q[1],r:v.bumperRadius,hit:-9};S.bumpers.push(B);fx(S,{k:'ring',x:B.x,y:B.y,r:B.r+16,col:'#ffd34d'})}},
-  bump(S,o,B,v,imp,nx,ny){B.hit=S.t;B.imp=imp||0;B.nx=nx||1;B.ny=ny||0;   // B.imp/nx/ny: how hard and from where, for the squash (ui.js)const sp=Math.hypot(o.vx,o.vy),k=v.bumperKick||1;if(sp>0){o.vx*=k;o.vy*=k}if(o.player||o===S.boss)snd(S,'clack');
+  bump(S,o,B,v,imp,nx,ny){B.hit=S.t;B.imp=imp||0;B.nx=nx||1;B.ny=ny||0;   // B.imp/nx/ny: how hard and from where, for the squash (ui.js)
+   const sp=Math.hypot(o.vx,o.vy),k=v.bumperKick||1;if(sp>0){o.vx*=k;o.vy*=k}if(o.player||o===S.boss)snd(S,'clack');
    if(o===S.boss){o.pramp+=v.bumperSpeedPercent/100;o.pnext=v.nextHitPercent/100;count(S,'pinBumps');fx(S,{k:'ring',x:B.x,y:B.y,r:B.r+14,col:'#ffd34d'});if(!(S.pinStun>S.t))S.bossNote=DATA.text.pinCharged||'Charged';return}
    if(o.player&&S.boss&&S.boss.alive&&S.boss.p2&&S.t>=S.pinStunCd){o.stun=v.stunSeconds;S.pinStun=S.t+v.stunSeconds;S.pinStunCd=S.pinStun+(v.stunCooldown||0);count(S,'pinStuns');
     fx(S,{k:'ring',x:o.x,y:o.y,r:o.r+20,col:'#ffd34d'});snd(S,'zap');S.bossNote=DATA.text.pinStunned||'Stunned: no damage'}},
@@ -1250,7 +1252,8 @@ function boostEff(o,st){const a=st?'pow':'power',I=o.inc,M=o.more;return o[a]*o.
 function isOff(S,a){return!!(S.off&&S.off.has(a))||crackedAug(S.run,a)}
 function crackedAug(run,a){if(!run||!run.cracks||!run.cracks.length)return false;const i=run.augs.indexOf(a);return i>=0&&run.cracks.includes(i)}   // Fragile Sockets: an augment in a cracked socket does nothing
 /* Works the player's stats out again mid-fight (after a socket is switched off or back on). Keeps the HP share. */
-function refreshStats(S){const pl=S.player;if(pl.blood)bloodSync(pl);const bl=pl.blood||0,f=pl.maxhp-bl>0?Math.max(0,pl.hp-bl)/(pl.maxhp-bl):1,P=calcPlayer(S.run,S);P.bst=P.bst||null;S.P=P;pl.maxhp=P.hp+bl;pl.hp=bl+(bl>0?Math.min(P.hp,P.hp*f):Math.max(1,Math.min(P.hp,P.hp*f)));   // Vampiric Contract: stored health stays under itpl.armor=P.armor+(S.ramp&&S.ramp.armor||0);
+function refreshStats(S){const pl=S.player;if(pl.blood)bloodSync(pl);const bl=pl.blood||0,f=pl.maxhp-bl>0?Math.max(0,pl.hp-bl)/(pl.maxhp-bl):1,P=calcPlayer(S.run,S);P.bst=P.bst||null;S.P=P;pl.maxhp=P.hp+bl;pl.hp=bl+(bl>0?Math.min(P.hp,P.hp*f):Math.max(1,Math.min(P.hp,P.hp*f)));pl._bh=pl.hp;   // Vampiric Contract: stored health keeps its place
+ pl.armor=P.armor+(S.ramp&&S.ramp.armor||0);
  if(!P.W.fist&&pl.ws.length!==P.blades){pl.ws=[];for(let i=0;i<P.blades;i++)pl.ws.push(mkW(P.W.type,0,P.reach,P.spin,Object.assign({every:P.W.fireEvery},wOpt(P.W,i,P.blades,.5))))}}
 function setOff(S,list){if(S.lock)return;S.off=new Set(list.filter(Boolean));S.disabled=[...S.off][0]||null;refreshStats(S)}
 function inc(o,k,x){if(k==='kb'&&o.W&&o.W.fist)k='impact';o.inc[k]=(o.inc[k]||0)+x}   // Bare Fists: Knockback and Impact are one stat, so +% Knockback is +% Impact
@@ -1341,7 +1344,7 @@ function newFight(run,o){
  const pl=S.player=mkBall({team:0,player:true,kind:'player',x:AW*.2,y:AH/2,r:P.size,hp:P.hp,spd:P.spd,armor:P.armor,col:ballCol(run)});
  for(let i=0;i<P.blades;i++)pl.ws.push(mkW(W.type,0,P.reach,P.spin,Object.assign({every:W.fireEvery},wOpt(W,i,P.blades,.5))));
  pl.ramp=S.ramp;pl.lb=-9;pl.hc=0;launch(S,pl);S.balls.push(pl);
- if(P.contract&&!S.preview){const st=srcState(run,'void:vcontract'),bl=Math.floor(Math.min(st.store||0,contractCap(P.contract)));if(bl>0){pl.blood=bl;pl.maxhp+=bl;pl.hp+=bl}}   // Vampiric Contract: stored health
+ if(P.contract&&!S.preview){const st=srcState(run,'void:vcontract'),bl=Math.floor(Math.min(st.store||0,contractCap(P.contract)));if(bl>0){pl.blood=bl;pl.maxhp+=bl;pl.hp+=bl;pl._bh=pl.hp}}   // Vampiric Contract: stored health
  const spots=[];
  const place=r=>{for(let k=0;k<40;k++){const x=AW*.45+r+rnd(S.rsrc)*(AW*.55-2*r-6),y=r+6+rnd(S.rsrc)*(AH-2*r-12);if(spots.every(s=>Math.hypot(s[0]-x,s[1]-y)>s[2]+r+4)||k===39){spots.push([x,y,r]);return[x,y]}}};
  if(enc.boss&&BOSS[enc.boss]){const r=BOSS[enc.boss].r;spots.push([AW*.75,AH/2,r]);spawnEnemy(S,enc.boss,AW*.75,AH/2)}
@@ -1412,7 +1415,7 @@ function lightningKill(S,dead,dealt){
 function addBurn(S,t,n){if(S.P&&S.P.contract&&t.team===1){addBleed(S,t,n);return}if(t.alive&&!(t.ward>S.t)){t.burn+=n;count(S,'burn',n);fire(S,'onBurn',t)}}
 function heal(S,b,amt,quiet){if(!b.alive||amt<=0||b.noHeal)return;if(b.blood)bloodSync(b);if(S.noHealAll&&b.team===0)return;   // The Samurai
  if(S.P&&S.P.noHeal&&(b.player||b.twin))return;   // Abyssal Plate (a comment had swallowed this check)
-const h=Math.min(amt,b.maxhp-b.hp);if(h<=0)return;b.hp+=h;if(!quiet&&h>=1)text(S,b.x,b.y-b.r,h,'heal')}
+const h=Math.min(amt,b.maxhp-b.hp);if(h<=0)return;b.hp+=h;if(b.blood)b._bh=b.hp;if(!quiet&&h>=1)text(S,b.x,b.y-b.r,h,'heal')}
 function wave(S,x,y,r,f,col){fx(S,{k:'ring',x,y,r,col});snd(S,'boom');for(const e of enemies(S))if(Math.hypot(e.x-x,e.y-y)<r+e.r)playerHit(S,e,'aoe',f)}
 /* Pushes ball t away from a point. Size (mass) and Max HP both resist. Enemy HP is compared with its tier's scaling, so a Brute resists more than a
    Grunt at every tier instead of everything becoming immune late; the player's side uses plain Max HP. rules.knockback holds the numbers. */
@@ -1814,19 +1817,19 @@ function moveAugTo(run,i,j){const n=run.augs.length;if(i===j||i<0||j<0||i>=n||j>
 function moveAug(run,i,d){const j=i+d;if(j<0||j>=run.augs.length)return false;const t=run.augs[i];run.augs[i]=run.augs[j];run.augs[j]=t;return true}
 /* Pays out after a won fight. Returns the lines shown on the payout sheet. Call before advance(). */
 /* Vampiric Contract: an enemy your Bleed killed is executed and stores storePercent% of its Max HP (kept on S until the fight is won). */
-/* Vampiric Contract stored health (12-06, David): your ball starts each fight with the store as extra health (b.blood) under your normal HP.
-   p.maxhp counts it, heals fill only the part above it, and once damage eats into it (hp below blood) it is gone for the fight. The store
-   itself is only changed by executions and the toll. The store never holds more than tollMax (the fully scaled toll). */
+/* Vampiric Contract stored health (12-06, David): your ball starts each fight with the store as extra health (b.blood) in front of your normal HP:
+   damage takes it first (bloodSync compares hp with the last synced hp, p._bh, so every damage path counts), p.maxhp counts it, heals can't refill it,
+   and what damage takes is gone for the fight. The store itself is only changed by executions and the toll. The store never holds more than tollMax (the fully scaled toll). */
 function contractCap(v){return v.tollMax>0?v.tollMax:Infinity}
 function contractToll(v,a){const t=v.toll+v.tollStep*(a.tiers||0);return v.tollMax>0?Math.min(t,v.tollMax):t}
-function bloodSync(p){if(p.blood>0&&p.hp<p.blood){const h=Math.max(0,p.hp);p.maxhp-=p.blood-h;p.blood=h}}
+function bloodSync(p){if(p.blood>0&&p._bh!=null&&p.hp<p._bh){const t=Math.min(p.blood,p._bh-p.hp);p.blood-=t;p.maxhp-=t}p._bh=p.hp}
 function contractExec(S,e,v){const a=srcState(S.run,'void:vcontract'),room=Math.max(0,contractCap(v)-(a.store||0)-(S.cStore||0)),g=Math.min(room,Math.max(1,Math.round(e.maxhp*v.storePercent/100)));S.cStore=(S.cStore||0)+g;count(S,'executions');
- {const p=S.player;if(g>0&&p&&p.alive){bloodSync(p);p.blood=(p.blood||0)+g;p.maxhp+=g;p.hp+=g}}   // stored health joins your bar at once
+ {const p=S.player;if(g>0&&p&&p.alive){bloodSync(p);p.blood=(p.blood||0)+g;p.maxhp+=g;p.hp+=g;p._bh=p.hp}}   // stored health joins your bar at once
  fx(S,{k:'exec',x:e.x,y:e.y,g});fx(S,{k:'burst',x:e.x,y:e.y,col:DATA.theme.damageText.bleed||'#d0283e',n:18})}
 /* After a won fight: the store takes this fight's executions; after a boss the toll is paid (toll + tollStep per toll already paid), from the
    store first, the rest off your Max HP for good. Returns what to show on the payout sheet, or null. */
 function contractPay(run,S){if(!(run.void||[]).includes('vcontract')||!AUG.vcontract)return null;const v=AUG.vcontract.v,a=srcState(run,'void:vcontract');
- const g=S.cStore||0;a.store=Math.min(contractCap(v),(a.store||0)+g);const o={gained:g,execs:(S.count&&S.count.executions)||0,store:a.store};if(run.stage!==2)return g?o:null;
+ const g=S.cStore||0;a.store=Math.min(contractCap(v),(a.store||0)+g);const o={gained:g,execs:(S.count&&S.count.executions)||0,store:a.store};if(run.stage!==2)return g||o.execs?o:null;
  const toll=contractToll(v,a),empty=!(a.store>=1),from=Math.min(a.store,toll),lost=empty?toll*(v.emptyMult||2):toll-from;a.tiers=(a.tiers||0)+1;a.store-=from;a.lost=(a.lost||0)+lost;   // nothing stored: the toll takes ×emptyMult
  return Object.assign(o,{toll,from,lost,empty,store:a.store})}
 function payout(run,S){

@@ -64,6 +64,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;min-height:0}
 .next.is-boss h2{color:var(--mult)}
 .rule{font-weight:600}
 .with{font-size:var(--bfs,13.333px);color:var(--dim)} .with b{color:var(--chalk)}
+.next .toll{font-size:var(--bfs,13.333px);color:var(--chalk);margin:6px 0 2px} .next .toll b{color:var(--toll,#e8455a);font-weight:inherit}   /* Vampiric Contract next toll on the fight card */
 .go{font-family:var(--display);font-weight:400;font-size:var(--dpx,32.68px);background:var(--accent);color:var(--ink);padding:7px 16px;border-radius:12px;letter-spacing:.03em}
 
 .hero h1{font-size:calc(var(--dpx,32.68px)*1.5);line-height:1.02;color:var(--gold)}
@@ -87,7 +88,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;min-height:0}
 .stats dd{margin:0;font-family:var(--body);font-size:calc(var(--bfs,13.333px)*2);font-variant-numeric:tabular-nums}
 .hpbar{position:relative;height:24px;background:var(--ink);border:2px solid var(--drop);border-radius:99px;overflow:hidden}
 .hpbar i{position:absolute;inset:0 auto 0 0;width:100%;background:var(--gold);transition:width .12s linear}
-.hpbar #hpblood{background:var(--blood,#c0263c);transition:width .12s linear;z-index:1}   /* Vampiric Contract stored health, under your normal HP */
+.hpbar #hpblood{background:var(--blood,#c0263c);transition:width .12s linear,left .12s linear;z-index:1}   /* Vampiric Contract stored health, in front of your normal HP */
 .hpbar b{z-index:2;position:absolute;inset:0;display:grid;place-items:center;font-family:var(--body);font-weight:400;font-size:var(--bfs,13.333px);color:var(--chalk);mix-blend-mode:difference;font-variant-numeric:tabular-nums}
 
 .offers{display:flex;flex-direction:column;gap:7px}
