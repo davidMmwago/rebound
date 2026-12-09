@@ -1783,9 +1783,13 @@ function bagSize(run){return CONS.bagSize+((run&&run.bagX)||0)}   // the Big Sat
 function tuneCost(run,k){if(run.shop&&run.shop.free)return 0;return(TUNE[k].cost!=null?TUNE[k].cost:RULES.economy.tuneUpBaseCost)+(TUNE[k].costStep!=null?TUNE[k].costStep:RULES.economy.tuneUpCostStep)*(run.tune[k]||0)}   // cap tune-ups can set their own starting "cost"
 /* needs "blade" (augments and tune-ups in the data): only offered to weapons with a blade or bow, not Bare Fists, where Spin, Reach and Knockback do nothing. */
 const fits=(run,d)=>!(d&&((d.needs==='blade'&&WEAPONS[run.weapon].fist)||(d.needs==='melee'&&(WEAPONS[run.weapon].fist||WEAPONS[run.weapon].type==='bow'))||(d.needs==='ranged'&&!(WEAPONS[run.weapon].type==='bow'||run.augs.some(x=>x.id==='sidearm'||x.id==='multi')))));   // ranged: Bow, or Sidearm or Multishot owned
+/* The chance weight of each rarity for one shop augment offer at this tier (Rare Taste: the third rarity, Rare, and every rarity above it). */
+function shopWeights(run){const w=DATA.rarities.map(r=>r.shopWeight+r.shopWeightPerTier*run.tier);if(has(run,'taste'))for(let i=2;i<w.length;i++)w[i]*=TROPHY.taste.v.mult;if(has(run,'tasteL'))for(let i=2;i<w.length;i++)w[i]*=TROPHY.tasteL.v.mult;return w}
+/* The shop odds shown beside the Augments title: the chance (0 to 1) that one offer is each rarity, for the rarities the shop can roll. */
+function shopOdds(run){const w=shopWeights(run);let tot=0;for(const x of w)tot+=Math.max(0,x);return w.map((x,i)=>({i,p:tot>0?Math.max(0,x)/tot:0})).filter(o=>o.p>0&&!DATA.rarities[o.i].void)}
 function rollShop(run,keepReroll){
  const n=RULES.run.shopAugments+run.shelf,owned=new Set(run.augs.map(a=>a.id).concat((run.bag||[]).filter(x=>x.aug).map(x=>x.aug))),offers=[],ids=Object.keys(AUG).filter(k=>fits(run,DATA.augments[k])&&!isVoid(k)&&!(run.questsDone&&run.questsDone[k]));   // a finished quest is not offered again
- const w=DATA.rarities.map(r=>r.shopWeight+r.shopWeightPerTier*run.tier);if(has(run,'taste'))for(let i=2;i<w.length;i++)w[i]*=TROPHY.taste.v.mult;if(has(run,'tasteL'))for(let i=2;i<w.length;i++)w[i]*=TROPHY.tasteL.v.mult;   // Rare Taste: the third rarity (Rare) and every rarity above it
+ const w=shopWeights(run);
  let tot=0;for(const x of w)tot+=x;
  const first=run.tier===1&&run.stage===0&&!run.endless,afford=c=>!first||c<=run.gold;   // the first shop only offers what you can afford
  for(let i=0;i<n;i++){let x=rnd(run)*tot,r=0;while(r<w.length-1&&x>=w[r]){x-=w[r];r++}

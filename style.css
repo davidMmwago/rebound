@@ -786,3 +786,11 @@ html.pxui .pickstats div,html.pxui .pick-top .ballwin{border-radius:0}
 @keyframes wShineFists{0%{transform:translateX(-21.1px) skewX(-20deg);animation-timing-function:steps(38)}54.87%,100%{transform:translateX(92.9px) skewX(-20deg)}}   /* 38 steps in 1.216s, then 1s off the metal */
 @keyframes wShineDagger1{0%{transform:translateX(1px) skewX(-20deg);animation-timing-function:steps(21)}40.19%,100%{transform:translateX(64px) skewX(-20deg)}}   /* 21 steps in 0.672s, then 1s off the metal */
 @keyframes wShineDagger2{0%{transform:translateX(19.6px) skewX(-20deg);animation-timing-function:steps(21)}40.19%,100%{transform:translateX(82.6px) skewX(-20deg)}}   /* 21 steps in 0.672s, then 1s off the metal */
+/* ---- 7 December 2026: shop odds on the Augments line (David, after TFT's shop odds, in the game's pixel style) ---- */
+.shop-subrow{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin:4px 0 -2px}
+.shop-subrow .shop-sub{margin:0}
+.shop .odds{display:flex;align-items:center;gap:calc(var(--dpx,32.68px)*.42);font-family:var(--display);font-size:calc(var(--dpx,32.68px)*.58);line-height:1;cursor:help;white-space:nowrap}
+.shop .odd{display:inline-flex;align-items:center;gap:calc(var(--dpx,32.68px)*.14)}
+.shop .odd .gem{width:calc(var(--dpx,32.68px)*.5);height:calc(var(--dpx,32.68px)*.5);flex:none;image-rendering:pixelated;filter:drop-shadow(1px 1px 0 rgba(0,0,0,.55))}
+.shop .odd b{font-weight:400;text-shadow:1px 1px 0 rgba(0,0,0,.55)}
+@media (max-width:560px){.shop .odds{gap:6px;font-size:calc(var(--dpx,32.68px)*.42)}}
