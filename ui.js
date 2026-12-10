@@ -321,14 +321,7 @@ function noise(d,v,hp){if(!AC||G.muted)return;try{const n=Math.max(1,Math.floor(
 /* options.sfxGap: the shortest time between two plays of one sound. options.sfxInOrder: sounds whose files play in order, one step per play,
    staying on the last file (rerolls; SEQ is reset at every new shop, David 12-07). options.sfxVolumes: a volume per sound. */
 const SFX_LAST={},SEQ={};
-/* A slight shake of the whole page on shop buys, sells and rerolls (David 12-09), also with the sound off. rules.feel.shopShake: px (art pixels
-   of jolt, whole pixels so it stays crisp), ms, and which sounds trigger it. Off with reduced motion. */
-const SHOPSHK=Object.assign({px:3,ms:170,on:['buy','tune','item','sell','reroll']},RULES.feel.shopShake||{});
-function shopShake(){if(reduce||!(SHOPSHK.px>0))return;const el=document.getElementById('app');if(!el||!el.animate)return;
- const n=6,k=[];for(let i=0;i<n;i++){const a=SHOPSHK.px*(1-i/n);k.push({transform:`translate(${Math.round((Math.random()*2-1)*a)}px,${Math.round((Math.random()*2-1)*a)}px)`})}
- k.push({transform:'translate(0,0)'});el.animate(k,{duration:SHOPSHK.ms,easing:'linear'})}
 function play(k){
- if(SHOPSHK.on.includes(k)&&(G.phase==='prep'||G.phase==='trophy'))shopShake();
  if(G.muted)return;
  const gap=(OPT.sfxGap||{})[k];if(gap>0){const now=performance.now();if(SFX_LAST[k]!=null&&now-SFX_LAST[k]<gap*1000)return;SFX_LAST[k]=now}
  const L=SND[k],kv=(OPT.sfxVolumes||{})[k],vol=clamp((OPT.sfxVolume==null?1:OPT.sfxVolume)*(kv==null?1:kv),0,1);let e=null;
@@ -339,6 +332,8 @@ function play(k){
  if(e&&e.buf)return;   // decoded but no audio context yet (no click so far): stay quiet rather than play the stand-in tone
  if(SFX[k])SFX[k]();
 }
+/* Is any music track set? Without one, Settings hides the Music button. */
+function hasMusic(){const M=AS.music||{};return['title','shop','fight','boss'].some(k=>typeof M[k]==='string'&&M[k])}
 /* Music follows the screen: title, shop, fight, boss. A missing track falls back to a neighbouring one, then to silence. */
 function syncMusic(){
  const M=AS.music||{};let key=G.phase==='title'?'title':G.phase==='fight'?(G.run&&G.run.enc.boss?'boss':'fight'):'shop';
@@ -467,8 +462,8 @@ document.addEventListener('click',e=>{
   case'set-check':checkCode();return;
   case'set-import':importCode();return;
   case'set-cancel':G.importing=null;renderSettings();return;
-  case'fight':if(G.phase==='prep')startFight();return;
-  case'view':G.view=b.dataset.v==='arena'?'arena':'shop';render();return;
+  case'fight':if(G.phase==='prep'){audioOn();play('click');startFight()}return;   // the button click sound (David 12-10): Fight, Shop/Warm-up tabs (not the game speed buttons, David 12-10 later)
+  case'view':audioOn();play('click');G.view=b.dataset.v==='arena'?'arena':'shop';render();return;
   case'next-more':{G.nextOpen=!G.nextOpen;savePrefs();const f=$('#nextmore');if(f){f.classList.toggle('open',G.nextOpen);f.inert=!G.nextOpen}render();const nb=$('[data-act="next-more"]');if(nb)nb.focus({preventScroll:true});return}   // the next-fight card's Show more
   case'peek':if(G.phase!=='prep'||!run)return;{const k=+b.dataset.i;if(k<run.stage||k>2)return;G.peek=k===run.stage?null:k;previewFight();render();
    const el=$(G.peek==null?'.next [data-act="fight"]':'.next .step.sel');if(el)el.focus({preventScroll:true})}return;
@@ -496,7 +491,7 @@ document.addEventListener('click',e=>{
   case'endless':startEndless(run);toPrep();return;   // +1 socket past the cap
   case'trophy':pickTrophy(run,b.dataset.id);play('coin');toPrep();return;
   case'title':dropRun();toTitle();return;   // New run after a win or a loss: the run is over
-  case'speed':G.speed=+b.dataset.v;savePrefs();renderCtl();{const n=$('#adm-note');if(n)n.textContent=impactNote()}return;
+  case'speed':audioOn();G.speed=+b.dataset.v;savePrefs();renderCtl();{const n=$('#adm-note');if(n)n.textContent=impactNote()}return;
   case'pause':G.paused=!G.paused;renderCtl();return;
   case'light':lightMode=lightMode==='full'?'simple':'full';G.lightChosen=true;flashes=[];savePrefs();renderCtl();if(G.settingsOpen){renderSettings();const f=$('#settings [data-act="light"]');if(f)f.focus({preventScroll:true})}return;
   case'music':G.noMusic=!G.noMusic;audioOn();syncMusic();savePrefs();if(G.settingsOpen){renderSettings();const f=$('#settings [data-act="music"]');if(f)f.focus({preventScroll:true})}return;
@@ -516,9 +511,11 @@ document.addEventListener('click',e=>{
   case'adm-impact':{const l=(IMPCFG.levels||[])[i],p=G.S&&G.S.player;if(l){audioOn();Impact.trigger({level:l,x:p?p.x:AW/2,y:p?p.y:AH/2},true);const n=$('#adm-note');if(n)n.textContent=impactNote()}return}
  }
  noteShop(run,gold0,act,ok);
- audioOn();if(SHOP_SND[act]){if(ok)play(SHOP_SND[act])}else if(!QUIET_ACTS[act])play(ok?'coin':'deny');   // buying, selling and rerolling have their own sounds
+ audioOn();if(SHOP_SND[act]){if(ok)play(act==='lock'&&!(run&&run.shop&&run.shop.locked)?'unlock':SHOP_SND[act])}else if(!QUIET_ACTS[act])play(ok?'coin':'deny');   // buying, selling and rerolling have their own sounds
  if(ok&&G.phase==='prep'&&(act==='buy'||act==='tune'||act==='sell'||act==='bag-aug'))refreshPreview();
  render();
+ if(ok&&SHAKE_ACTS[act])shopShake();
+ if(ok&&run&&G.phase==='prep'&&run.gold<gold0)goldPop(gold0-run.gold);   // -$X pops beside the shop's money (David 12-10)
  if(refocus){const el=$(refocus);if(el)el.focus({preventScroll:true})}
 });
 document.addEventListener('keydown',e=>{
@@ -536,7 +533,7 @@ document.addEventListener('keydown',e=>{
   if((e.key===' '||e.key==='Enter')&&e.target===card){e.preventDefault();return}   // not a way to start the fight by accident
  }
  if(e.key===' '||e.key==='Enter'){if(e.target.closest('button'))return;const b=document.querySelector('[data-primary]');if(b){e.preventDefault();b.click()}}
- else if('1234'.includes(e.key)){G.speed=[1,2,4,8][+e.key-1];savePrefs();renderCtl()}
+ else if('1234'.includes(e.key)){audioOn();G.speed=[1,2,4,8][+e.key-1];savePrefs();renderCtl()}
  else if(e.key==='p'||e.key==='P'){G.paused=!G.paused;renderCtl()}
  else if((e.key==='r'||e.key==='R')&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&G.run&&!G.holdR)G.holdR=performance.now();
 });
@@ -729,7 +726,7 @@ function oddsGem(i){const m=(DATA.rarities[i]||{}).metal||['#fff','#aaa','#555']
  for(let y=0;y<5;y++)for(let x=0;x<5;x++){if(Math.abs(x-2)+Math.abs(y-2)>2)continue;const c=x===1&&y===1?'#fff':x+y<=3?m[0]:x+y>=5?m[2]:m[1];r+=`<rect x="${x}" y="${y}" width="1" height="1" fill="${c}"/>`}
  return `<svg class="gem" viewBox="0 0 5 5" shape-rendering="crispEdges" aria-hidden="true">${r}</svg>`}
 function shopOddsRow(run){const L=shopOdds(run);if(!L.length)return'';
- const tip=tpl(TX.shopOddsTip||'Shop odds at tier {tier}: the chance that each augment offer is this rarity.',{tier:run.tier});
+ const tip=tpl(TX.shopOddsTip||'Shop odds at tier {tier}',{tier:run.tier});
  return `<span class="odds" data-tip="${esc(tip)}" aria-label="${esc(tip)}">${L.map(o=>{const R=DATA.rarities[o.i],v=Math.round(o.p*100);
   return `<span class="odd ${RC(o.i)}" title="${esc(R.name)}">${oddsGem(o.i)}<b style="color:${R.color}">${v<1?'&lt;1':v}%</b></span>`}).join('')}</span>`}
 /* The shop's Lock button: locked shops come back after the next fight; a kept shop can't be locked again. */
@@ -929,7 +926,8 @@ function typeSheet(){
  const finish=()=>{stop();nodes.forEach(x=>x.n.nodeValue=x.t);rows.forEach(r=>r.classList.remove('tw-hide'))};
  const skip=e=>{if(e.target.closest&&e.target.closest('button,summary'))return;finish();   // any click except a button shows it all,
   const end=[...rows].pop()||nodes[nodes.length-1].n.parentElement;   // and scrolls down to where it ends (David, 12-05)
-  if(end&&end.scrollIntoView)requestAnimationFrame(()=>end.scrollIntoView({block:'end',behavior:'smooth'}))};
+  const btn=[...sh.querySelectorAll('button')].pop()||end;   // the Continue button at the bottom (David 12-10: it stopped at the last line)
+  if(btn&&btn.scrollIntoView)requestAnimationFrame(()=>requestAnimationFrame(()=>btn.scrollIntoView({block:'end',behavior:'smooth'})))};
  const tick=now=>{acc+=Math.min(.1,(now-last)/1000)*TW.charsPerSecond*(TW.scaleWithSpeed===false?1:G.speed);last=now;   // faster at 2x, 4x, 8x game speed
   while(acc>=1&&i<nodes.length){const x=nodes[i];if(x.row)x.row.classList.remove('tw-hide');c++;x.n.nodeValue=x.t.slice(0,c);acc--;
    if(++count%TW.soundEvery===0&&x.t[c-1]!==' ')play('type');
@@ -1149,7 +1147,7 @@ function renderSettings(){
  const m=$('#settings');if(!m)return;const keepIn=$('#set-in')?$('#set-in').value:'',s=PROF.stats,sv=savedRun();
  const cell=(k,v)=>`<div><dt>${k}</dt><dd>${v}</dd></div>`,when=PROF.saved?new Date(PROF.saved).toLocaleString():'';
  let h=`<div class="sheet settings" role="dialog" aria-modal="true" aria-labelledby="set-title"><div class="eyebrow">${TX.settingsEyebrow}</div><h2 id="set-title">${TX.settingsTitle}</h2>
-  <h4 class="set-sub">${TX.settingsOptionsTitle||'Sound and lighting'}</h4><div class="row set-opts"><button data-act="mute" aria-pressed="${!G.muted}">${G.muted?TX.soundOff:TX.soundOn}</button><button data-act="music" aria-pressed="${!G.noMusic}">${G.noMusic?(TX.musicOff||'Music off'):(TX.musicOn||'Music on')}</button><button data-act="light" aria-pressed="${lightMode==='full'}">${lightMode==='full'?(TX.lightFull||'Lighting: Full'):(TX.lightSimple||'Lighting: Simple')}</button></div>
+  <h4 class="set-sub">${TX.settingsOptionsTitle||'Sound and lighting'}</h4><div class="row set-opts"><button data-act="mute" aria-pressed="${!G.muted}">${G.muted?TX.soundOff:TX.soundOn}</button>${hasMusic()?`<button data-act="music" aria-pressed="${!G.noMusic}">${G.noMusic?(TX.musicOff||'Music off'):(TX.musicOn||'Music on')}</button>`:''}<button data-act="light" aria-pressed="${lightMode==='full'}">${lightMode==='full'?(TX.lightFull||'Lighting: Full'):(TX.lightSimple||'Lighting: Simple')}</button></div>
   <h4 class="set-sub">${TX.lifetimeTitle}</h4><dl class="stats">${cell(TX.lifeRuns,fmt(s.runsStarted))+cell(TX.lifeWins,fmt(s.runsWon))+cell(TX.lifeBest,s.bestTier?t('lifeBestTier',{tier:s.bestTier}):'–')+cell(TX.lifeBosses,fmt(s.bossesBeaten))+cell(TX.statKills,fmt(s.kills))+cell(TX.statBestHit,fmt(s.bestHit))}</dl>
   ${when?`<p class="set-note">${t('saveLast',{when})}</p>`:''}
   <h4 class="set-sub">${TX.saveCodeTitle}</h4><p>${TX.saveCodeBody}</p>
@@ -1239,7 +1237,8 @@ document.addEventListener('pointermove',e=>{
  const dx=e.clientX-drag.x0,dy=e.clientY-drag.y0;
  if(!drag.on){if(Math.hypot(dx,dy)<6)return;drag.on=true;drag.ghost=dragGhost(drag.row,drag.x0,drag.y0);drag.card=drag.ghost.firstChild;drag.card.classList.add('dragging');drag.row.classList.add('drag-src');
   document.body.classList.add('drag-active');try{getSelection().removeAllRanges()}catch(_){}if(drag.offer!=null)document.body.classList.add('drag-offer');hideTip();if(shopview.hidden&&G.phase==='prep'){shopview.hidden=false;drag.opened=true}
-  const bb=$('#bagbin');drag.bagOk=canBag(G.run)&&(drag.offer==null||G.run.gold>=augCost(G.run,G.run.shop.offers[drag.offer].id));if(bb)bb.classList.toggle('ok',drag.bagOk)}
+  const bb=$('#bagbin');if(drag.offer!=null){const o=G.run.shop.offers[drag.offer];drag.buyOk=!!o&&!o.sold&&G.run.augs.length<G.run.slots&&G.run.gold>=augCost(G.run,o.id);const so=$('.card.sockets');if(so)so.classList.toggle('buy-ok',drag.buyOk)}
+  drag.bagOk=canBag(G.run)&&(drag.offer==null||G.run.gold>=augCost(G.run,G.run.shop.offers[drag.offer].id));if(bb)bb.classList.toggle('ok',drag.bagOk)}
  e.preventDefault();
  const near=(el,m)=>{if(!el)return false;const b=el.getBoundingClientRect();return e.clientX>=b.left-m&&e.clientX<=b.right+m&&e.clientY>=b.top-m&&e.clientY<=b.bottom+m};
  // over the bag (yellow): bag it, if there is room
@@ -1248,7 +1247,17 @@ document.addEventListener('pointermove',e=>{
   if(onBag){if(!drag.btag){drag.btag=document.createElement('b');drag.btag.className='sell-tag bag-tag';document.body.appendChild(drag.btag)}
    const r=bagEl.getBoundingClientRect();drag.btag.textContent=drag.offer!=null?'-$'+augCost(G.run,G.run.shop.offers[drag.offer].id):(TX.bagAug||'Bag');drag.btag.style.left=(r.left+r.width/2)+'px';drag.btag.style.top=(r.bottom+8)+'px';drag.btag.hidden=false}
   else if(drag.btag)drag.btag.hidden=true}
- if(drag.offer!=null){drag.card.style.transform='translate('+dx+'px,'+dy+'px)'+(onBag?' rotate(6deg) scale(.5)':'');return}   // a shop card only goes into the bag
+ if(drag.offer!=null){   // a shop card goes into the bag, or onto your augments to buy it (David 12-10), at the socket under the pointer
+  const sockEl=$('.card.sockets'),onSock=!onBag&&!!drag.buyOk&&near(sockEl,10);
+  if(onSock!==drag.buy){drag.buy=onSock;sockEl.classList.toggle('buy-armed',onSock);
+   if(onSock){if(!drag.ptag){drag.ptag=document.createElement('b');drag.ptag.className='sell-tag bag-tag';document.body.appendChild(drag.ptag)}drag.ptag.textContent='-$'+augCost(G.run,G.run.shop.offers[drag.offer].id);drag.ptag.hidden=false}
+   else if(drag.ptag)drag.ptag.hidden=true}
+  const rows=dragRows();let to=rows.length;
+  if(onSock){to=0;for(const r of rows){const b=r.getBoundingClientRect();if(e.clientY>b.top+b.height/2)to++}drag.ptag.style.left=e.clientX+'px';drag.ptag.style.top=(e.clientY+26)+'px'}
+  drag.to=onSock?to:null;
+  for(const r of rows)r.classList.remove('drop-above','drop-below');
+  if(onSock&&rows.length){if(to<rows.length)rows[to].classList.add('drop-above');else rows[rows.length-1].classList.add('drop-below')}
+  drag.card.style.transform='translate('+dx+'px,'+dy+'px)'+(onBag?' rotate(6deg) scale(.5)':onSock?' scale(.92)':'');return}
  // over the needle (with a little slack): armed to sell
  const bin=$('#sellbin');let over=!onBag&&near(bin,16);
  if(over!==drag.sell){drag.sell=over;bin.classList.toggle('armed',over);drag.card.classList.toggle('selling',over);
@@ -1267,12 +1276,13 @@ document.addEventListener('pointermove',e=>{
 function endDrag(e,cancel){
  endPress();
  if(!drag||(e&&e.pointerId!==drag.id))return;
- const d=drag,bin=$('#sellbin'),bagEl=$('#bagbin');drag=null;document.body.classList.remove('drag-active','drag-offer');if(d.ghost)d.ghost.parentNode.removeChild(d.ghost);if(d.tag)d.tag.parentNode.removeChild(d.tag);if(d.btag)d.btag.parentNode.removeChild(d.btag);
- if(bagEl)bagEl.classList.remove('ok','armed');
- if(d.on&&!cancel&&d.bag){const g0=G.run.gold;if(d.offer!=null?bagAug(G.run,d.offer):bagOwned(G.run,d.i)){noteShop(G.run,g0,'bag-aug',true);if(d.offer!=null){audioOn();play('buy')}refreshPreview();render();return}}   // into the bag (bought from the shop: the purchase sound)
- if(d.offer!=null){if(d.opened)shopview.hidden=G.view==='arena';d.row.classList.remove('drag-src');return}
+ const d=drag,bin=$('#sellbin'),bagEl=$('#bagbin');drag=null;document.body.classList.remove('drag-active','drag-offer');if(d.ghost)d.ghost.parentNode.removeChild(d.ghost);if(d.tag)d.tag.parentNode.removeChild(d.tag);if(d.btag)d.btag.parentNode.removeChild(d.btag);if(d.ptag)d.ptag.parentNode.removeChild(d.ptag);
+ if(bagEl)bagEl.classList.remove('ok','armed');{const so=$('.card.sockets');if(so)so.classList.remove('buy-ok','buy-armed')}
+ if(d.on&&!cancel&&d.bag){const g0=G.run.gold;if(d.offer!=null?bagAug(G.run,d.offer):bagOwned(G.run,d.i)){noteShop(G.run,g0,'bag-aug',true);audioOn();play(d.offer!=null?'buy':'bag');refreshPreview();render();shopShake();if(G.run.gold<g0)goldPop(g0-G.run.gold);return}}   // into the bag (bought from the shop: the purchase sound)
+ if(d.on&&!cancel&&d.buy&&d.offer!=null){const g0=G.run.gold;if(buyOffer(G.run,d.offer)){const n=G.run.augs.length-1;if(d.to!=null&&d.to<n)moveAugTo(G.run,n,d.to);noteShop(G.run,g0,'buy',true);audioOn();play('buy');refreshPreview();render();goldPop(g0-G.run.gold);return}}   // dropped on your augments: bought, into that socket
+ if(d.offer!=null){for(const r of dragRows())r.classList.remove('drop-above','drop-below');if(d.opened)shopview.hidden=G.view==='arena';d.row.classList.remove('drag-src');return}
  if(d.on&&!cancel&&d.sell){const r=(bin||d.row).getBoundingClientRect();
-  if(sellAug(G.run,d.i)){noteShop(G.run,G.run.gold,'sell',true);audioOn();play('sell');sellFx(r.left+r.width/2,r.top+r.height/2);refreshPreview();render();return}}
+  if(sellAug(G.run,d.i)){noteShop(G.run,G.run.gold,'sell',true);audioOn();play('sell');sellFx(r.left+r.width/2,r.top+r.height/2);refreshPreview();render();shopShake();return}}
  if(d.on&&!cancel&&d.to!=null&&moveAugTo(G.run,d.i,d.to)){audioOn();play('coin');render();return}
  d.row.classList.remove('drag-src');if(bin)bin.classList.remove('armed');if(d.opened)shopview.hidden=G.view==='arena';for(const r of dragRows())r.classList.remove('drop-above','drop-below');
 }
@@ -1293,14 +1303,25 @@ function disarmSell(){
 }
 document.addEventListener('contextmenu',e=>{if(G.cutting!=null){e.preventDefault();e.stopImmediatePropagation();cancelCut()}});   // right-click: cancel the Bolt Cutter
 document.addEventListener('contextmenu',e=>{   // right-click an item in the bag: sell it for half
- const it=e.target.closest&&e.target.closest('[data-act="item-use"]');if(it&&G.phase==='prep'&&G.run){e.preventDefault();if(sellItem(G.run,+it.dataset.i)){audioOn();play('sell');const r=it.getBoundingClientRect();sellFx(r.left+r.width/2,r.top+r.height/2);render()}return}
+ const it=e.target.closest&&e.target.closest('[data-act="item-use"]');if(it&&G.phase==='prep'&&G.run){e.preventDefault();if(sellItem(G.run,+it.dataset.i)){audioOn();play('sell');const r=it.getBoundingClientRect();sellFx(r.left+r.width/2,r.top+r.height/2);render();shopShake()}return}
 });
 document.addEventListener('contextmenu',e=>{
  const row=e.target.closest&&e.target.closest('li.aug[data-drag]');if(!row||G.phase!=='prep')return;
  e.preventDefault();endPress();armSell(+row.dataset.drag);
 });
 /* The pop when an augment is sold: sound (assets.sounds.sell, else the pop) and a small burst at x,y on the page. */
-const QUIET_ACTS={'void-pick':1};   // shop actions that play no sound
+const QUIET_ACTS={'void-pick':1};
+const SHAKE_ACTS={reroll:1,sell:1,'item-sell':1,'bag-aug':1};   // shop actions that give the shop window a small shake (David 12-10)
+/* Spending in the shop: a "-$X" pops beside the shop's money and floats up as it fades, like a damage number (David 12-10). A page-level element, so the
+   shop redraw does not cut it short. With reduced motion it only fades. */
+function goldPop(n){
+ if(!(n>0)||!document.body.animate||shopview.hidden)return;const m=shopview.querySelector('.shop h3 .money');if(!m)return;
+ const r=m.getBoundingClientRect(),el=document.createElement('b');el.className='goldpop';el.textContent='-$'+n;el.setAttribute('aria-hidden','true');
+ el.style.left=(r.right+8+Math.round((Math.random()-.5)*10))+'px';el.style.top=(r.top+r.height/2)+'px';document.body.appendChild(el);
+ const T=(y,s)=>'translate(0,calc(-50% - '+y+'px)) scale('+s+')';
+ el.animate(reduce?[{opacity:1},{opacity:1,offset:.4},{opacity:0}]:[{transform:T(0,.5),opacity:0},{transform:T(3,1.25),opacity:1,offset:.1},{transform:T(8,1),opacity:1,offset:.22},{transform:T(26,1),opacity:.9,offset:.55},{transform:T(40,1),opacity:0}],{duration:560,easing:'linear'}).onfinish=()=>el.remove()}
+/* A small shake of just the shop window (not the page). The shop is redrawn by render(), so call this after render(). Off with reduced motion (style.css). */
+function shopShake(){const el=shopview&&shopview.querySelector('.shop');if(!el||shopview.hidden)return;el.classList.remove('shk');void el.offsetWidth;el.classList.add('shk');el.addEventListener('animationend',()=>el.classList.remove('shk'),{once:true})}   // shop actions that play no sound
 const SHOP_SND={buy:'buy','bag-aug':'buy',tune:'tune',item:'item',lock:'lock',sell:'sell','item-sell':'sell',reroll:'reroll'};   // assets.sounds keys; a failed buy stays silent, a failed reroll plays deny
 
 function sellFx(x,y){

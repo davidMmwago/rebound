@@ -289,7 +289,8 @@ main{grid-template-areas:"stage" "side" "left"}
 #side::-webkit-scrollbar-track,#left::-webkit-scrollbar-track{background:transparent}
 .sheet{scrollbar-width:none}
 .sheet::-webkit-scrollbar{display:none}
-.shopview{scrollbar-width:thin;scrollbar-color:var(--panel2) transparent}
+.shopview,.ach-list{scrollbar-width:thin;scrollbar-color:var(--panel2) transparent}
+.ach-list::-webkit-scrollbar{width:8px}.ach-list::-webkit-scrollbar-thumb{background:var(--panel2);border-radius:8px}.ach-list::-webkit-scrollbar-track{background:transparent}   /* achievements: same scroll bar as the side panels and the shop */
 .shopview::-webkit-scrollbar{width:8px}.shopview::-webkit-scrollbar-thumb{background:var(--panel2);border-radius:8px}.shopview::-webkit-scrollbar-track{background:transparent}
 /* Power x Mult = Last hit, in the header */
 /* Power x Mult = Last hit, below the ball stats: Power x Mult on one row, Last hit on its own row */
@@ -403,9 +404,9 @@ html.pxui .tune .buy:active:not(:disabled){transform:none;box-shadow:none;border
 /* Void list under the sockets, and the Night Market sheet (wider, so augment cards fit) */
 .void-h{font-size:var(--dpx,32.68px);color:var(--c5,#c39bff);margin-top:6px}
 .void-h span{font-family:var(--body);font-size:var(--bfs,13.333px);color:var(--dim)}
-.sheet.market{width:min(100%,560px)}
+.sheet.market{width:min(100%,600px)}   /* 40px wider than the cards need, so a hovered (lifted, tilted) card stays inside (David 12-10) */
 .sheet.market h2{color:var(--c5,#c39bff)}
-.sheet.market .offers{display:flex;flex-direction:column;gap:10px}
+.sheet.market .offers{display:flex;flex-direction:column;gap:10px;padding:6px 20px 10px}
 /* stat display: the bonus from conditional augments beside a stat, and multi-line hover lists */
 .stats dd .cb{font-style:normal;font-size:var(--bfs,13.333px);color:var(--gold);margin-left:3px}
 #tip{white-space:pre-line;max-width:320px}
@@ -456,7 +457,7 @@ html.pxui .logo i{width:24px;height:30px;border:0;border-radius:0;box-shadow:non
 html.pxui .step i{border:0;border-radius:0;background:var(--px-step) 0 0/100% 100% no-repeat;image-rendering:pixelated}
 html.pxui .step.done i{background-image:var(--px-step-done)} html.pxui .step.now i{background-image:var(--px-step-now)}
 html.pxui .step.boss i{width:30px;height:30px;margin:0;transform:none;background-image:var(--px-boss)}
-html.pxui .step.boss.done i{background-image:var(--px-boss-done)} html.pxui .step.boss.now i{background-image:var(--px-boss-now)}
+html.pxui .step.boss.done i{background-image:var(--px-boss-done)} html.pxui .step.boss.now i{background:var(--px-boss-now) 0 0/100% 100% no-repeat}   /* full shorthand: .step.boss.now i's background reset the size, so the 20 px fight node showed the 30 px picture cropped */
 html.pxui button.step.boss:hover i{transform:scale(1.12)}
 html.pxui .next.compact .step.boss i{width:20px;height:20px}
 html.pxui .step.sel i{box-shadow:0 0 0 3px var(--panel),0 0 0 6px var(--gold)}
@@ -567,8 +568,8 @@ html.pxui .ach,html.pxui .ach-bar{border-radius:0}
 html.pxui .ach-toast{border-radius:0}
 @media (prefers-reduced-motion:reduce){.ach-toast{transition:none}}
 /* Achievements panel: Unlocks tab (every augment seen in a shop, in rarity order, drawn as the shop's cards) */
-.sheet.achsheet.unl{width:min(100%,760px)}
-.ach-list .un-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:10px;padding:2px 2px 6px}
+.sheet.achsheet.unl{width:min(100%,800px)}
+.ach-list .un-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:10px;padding:8px 18px 14px}   /* room for a hovered card */
 .ach-list .un-cards .acard{margin:0}
 .un-marks{flex:none;width:58px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
 .un-mark{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#0000004d;box-shadow:inset 0 1px 2px #0008;cursor:help}
@@ -794,3 +795,15 @@ html.pxui .pickstats div,html.pxui .pick-top .ballwin{border-radius:0}
 .shop .odd .gem{width:calc(var(--dpx,32.68px)*.5);height:calc(var(--dpx,32.68px)*.5);flex:none;image-rendering:pixelated;filter:drop-shadow(1px 1px 0 rgba(0,0,0,.55))}
 .shop .odd b{font-weight:400;text-shadow:1px 1px 0 rgba(0,0,0,.55)}
 @media (max-width:560px){.shop .odds{gap:6px;font-size:calc(var(--dpx,32.68px)*.42)}}
+
+/* Dragging a shop card onto your augments buys it (David 12-10): the sockets light up while the card can be bought there */
+/* drawn inside the panel (not an outline), so it shows on all four sides and stays under the sticky fight card when the side panel scrolls */
+.card.sockets{position:relative}
+body.drag-active .card.sockets.buy-ok::after{content:"";position:absolute;inset:0;z-index:1;border:3px dashed var(--gold);border-radius:inherit;pointer-events:none}
+body.drag-active .card.sockets.buy-armed::after{border-style:solid}
+/* A small shake of just the shop window on reroll, sell and bag (David 12-10). Whole pixels, stepped. Reduced motion turns it off (the rule near the top). */
+.shopview .shop.shk{animation:shopShk .16s steps(1,end)}   /* David 12-10: less shake (was 3 px over 0.24 s) */
+@keyframes shopShk{0%{transform:translate(-1px,0)}33%{transform:translate(1px,0)}66%{transform:translate(-1px,0)}100%{transform:none}}
+/* "-$X" when you spend gold in the shop (ui.js goldPop), in the damage numbers' font and outline */
+.goldpop{position:fixed;z-index:70;pointer-events:none;font-family:var(--body);font-weight:400;font-size:calc(var(--dpx,32.68px)*.6);line-height:1;color:var(--gold);white-space:nowrap;
+ text-shadow:2px 0 0 var(--ink),-2px 0 0 var(--ink),0 2px 0 var(--ink),0 -2px 0 var(--ink),2px 2px 0 var(--ink),-2px 2px 0 var(--ink),2px -2px 0 var(--ink),-2px -2px 0 var(--ink);transform-origin:left center}
