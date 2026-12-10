@@ -551,7 +551,7 @@ function augRow(a,i,run,mode){
   attrs:` id="aug${i}"`+(prep?` data-drag="${i}" tabindex="0" aria-keyshortcuts="Delete"`:'')+(ct?` data-tip="${esc(ct)}"`:''),
   badge:`<span class="ord">${i+1}</span>`,
   lead:prep?`<span class="grip" data-tip="${esc(TX.dragHint||'Drag to reorder')}" aria-hidden="true"></span>`:'',
-  notes:[crk?`<span class="crk">${TX.crackedTag||'Cracked'}</span>`:'',a.unc?`<span class="nocap">${TX.uncappedTag||'Uncapped'}</span>`:'',info,copy,off?(G.S&&G.S.bossDef===BOSS.reflect&&G.S.echo&&G.S.echo.aug===a?tpl(TX.reflectOff||'Taken: {text}',{text:G.S.bossNote2||''}):G.S&&G.S.bossDef===BOSS.reflect?(TX.reflectBack||'Given back'):TX.nullOff):'',warn?TX.nullWarn:''].filter(Boolean).map(s=>`<em>${s}</em>`).join(''),
+  notes:[crk?`<span class="crk">${TX.crackedTag||'Cracked'}</span>`:'',a.unc?`<span class="nocap">${TX.uncappedTag||'Uncapped'}</span>`:'',info,copy,off?(G.S&&G.S.bossDef===BOSS.reflect&&G.S.echo&&G.S.echo.aug===a?tpl(TX.reflectOff||'Taken by The Reflection',{}):G.S&&G.S.bossDef===BOSS.reflect?(TX.reflectBack||'Given back'):TX.nullOff):'',warn?TX.nullWarn:''].filter(Boolean).map(s=>`<em>${s}</em>`).join(''),
   tipExtra:esc([ct,prep?tpl(TX.sellTip||'Sells for ${gold}',{gold:price}):''].filter(Boolean).join(' ')),
   foot:prep?`<span class="aug-a">
    <button data-act="up" data-i="${i}" ${i===0?'disabled':''} aria-label="Move ${d.name} up">▲</button>

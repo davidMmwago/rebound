@@ -289,7 +289,7 @@ const BOSS_CODE={
    b.refl=true;b.hpK=b.maxhp/Math.max(1,P.hp);S.rK=b.hpK;b.rampX=1;b.rk=1;S.echo=null;BOSS_CODE.reflect.copy(S,b,v,0)},
   copy(S,b,v,i){let a=S.lock?null:S.run.augs[i];if(a&&isVoid(a.id))a=null;   // never a Void augment
   if(i>0)setOff(S,[a]);const d=a&&AUG[a.id];b.rk=1+(d?(d.rar+1)*(v.perRarityPercent||0)/100:0);if(d&&S.ach&&d.rar>S.ach.reflRar)S.ach.reflRar=d.rar;
-   echoSet(S,b,d?a:null);const E=S.echo;S.bossNote=d?tpl(DATA.text.copying||'Took {name}',{name:d.name}):'';S.bossNote2=d?echoLine(E?E.id:a.id,E&&E.via):'';
+   echoSet(S,b,d?a:null);const E=S.echo;S.bossNote=d?tpl(DATA.text.copying||'Took {name}',{name:d.name}):'';S.bossNote2='';   // David 12-10: no line saying what the stolen augment does for it (was echoLine(...))
    if(d)fx(S,{k:'zap',x1:S.player.x,y1:S.player.y,x2:b.x,y2:b.y})},
   phase2(S,b,v){BOSS_CODE.reflect.copy(S,b,v,1);b.ph=2},
   tick(S,b,dt,v){if(b.ph===2&&b.hp<b.maxhp*.25){b.ph=3;BOSS_CODE.reflect.copy(S,b,v,2);fx(S,{k:'ring',x:b.x,y:b.y,r:110,col:b.col})}if(S.echo&&b.alive)echoCall(S,b,'tick',dt)},
