@@ -699,6 +699,12 @@ const splitOn=S=>!!(S.twins&&S.twins.some(t=>t.alive));
 const pushStat=S=>S.P.W.fist?S.P.impact:S.P.kb;   // Bare Fists: Impact is their Knockback
 const nearestEnemy=S=>{const p=S.player;return enemies(S).sort((x,y)=>Math.hypot(x.x-p.x,x.y-p.y)-Math.hypot(y.x-p.x,y.y-p.y))[0]};
 /* Live-stat helpers for augments whose bonus is worked out from another stat (Velocity, Ironclad): the change since fight start. */
+/* Torque (12-10 fix): its Spin follows your live Power in a fight (Ramp, Juggernaut...). torqAmt: flat Spin for a Power. torqLive: the extra flat Spin
+   over what statsFinal gave at fight start, for Power pow, times Carousel's factor; with log, noted per source in S.dynStat (Mirror Ball, Resonator copies). */
+function torqAmt(P,pow,per,max){const x=pow-P.W.pow;return x>0?Math.min(max,x/per):0}
+function torqLive(S,P,pow,log){if(!P.torq)return 0;let e=0;for(const t of P.torq){const d=torqAmt(P,pow,t.per,t.max)-t.base;e+=d;if(log&&S.dynStat){const R=S.dynStat[t.key]||(S.dynStat[t.key]={}),q=R.spin||(R.spin={tot:0,peak:0});q.tot=d;if(d>q.peak)q.peak=d}}
+ const cx=P.spinCarX||1;if(log&&S.dynStat&&cx!==1){const R=S.dynStat.carousel||(S.dynStat.carousel={}),q=R.spin||(R.spin={tot:0,peak:0}),d=e*(cx-1);q.tot=d;if(d>q.peak)q.peak=d}
+ return e*cx}
 function velExtra(a,S,v){const s0=a.f.s;if(!s0||!S.P||!S.ramp||!S.balls)return 0;const s1=Math.min(capOf(S.run,'spd'),S.P.spd*(1+S.ramp.spd)*(S.chill||1));return Math.floor(s1/v.speedPer)-Math.floor(Math.min(s0,capOf(S.run,'spd'))/v.speedPer)}
 function ironExtra(a,S,v){const r=S.ramp&&S.ramp.armor||0;if(a.f.ar==null||!r)return 0;return Math.floor(Math.max(0,a.f.ar+r)*v.power)-Math.floor(Math.max(0,a.f.ar)*v.power)}
 const AUG_CODE={
@@ -719,7 +725,7 @@ const AUG_CODE={
  twin:{stats(a,S,P,v){if(P.W.fist){for(const k in P.W.rampDef)if(k!=='maxSpeedBonusPercent'){P.rampAdd[k]=(P.rampAdd[k]||0)+v.fistRamp;break}}else P.blades+=v.blades}},   // Bare Fists: +fistRamp to its Ramp step
  /* Carousel and Torque (12-04) run in statsFinal: after every stats hook and the layers, so they see your finished weapon count and Power. */
  carousel:{statsFinal(a,S,P,v){if((P.bonusW||0)>0)(P.spinBonusW||(P.spinBonusW=[])).push(v.percent)}},   // per bonus weapon; applied once statsFinal is done (calcPlayer), so it multiplies Torque's Spin too. Thief: bonusSpinLost
- torque:{statsFinal(a,S,P,v){const bow=P.W.type==='bow',x=P.pow-P.W.pow,per=bow&&v.bowPer?v.bowPer:v.per;if(x>0&&per>0)P.spin+=Math.min(bow&&v.bowMax!=null?v.bowMax:v.max,x/per)}},   // flat Spin per Power above the weapon's base Power, after every augment
+ torque:{statsFinal(a,S,P,v){const bow=P.W.type==='bow',per=bow&&v.bowPer?v.bowPer:v.per,max=bow&&v.bowMax!=null?v.bowMax:v.max;if(!(per>0))return;const t={key:S.curKey||'torque',per,max,base:torqAmt(P,P.pow,per,max)};(P.torq||(P.torq=[])).push(t);P.spin+=t.base}},   // flat Spin per Power above the weapon's base Power, after every augment
  centri:{onHit(a,S,c,v){const w=S.player.ws[0];if(w&&w.spin>0){c.power+=Math.min(v.max,w.spin*v.power);return true}},live:(a,S,v)=>{const w=S.player.ws[0];return w&&w.spin>0?'+'+f1(Math.round(Math.min(v.max,w.spin*v.power)*10)/10):''}},   // capped at max
  parry:{onParry(a,S,e,v){playerHit(S,e,'aoe',v.powerPercent/100);return true}},
  glass:{stats(a,S,P,v){P.hp*=v.hpPercent/100},onHit(a,S,c,v){c.mult*=v.mult;return true}},
@@ -1201,7 +1207,7 @@ function fire(S,hook,x){
     These feed the damage breakdown after a fight. key is the id shown there: Mirror Ball and Resonator get the credit for what they copy or repeat. */
  const hitRec=(hook==='preHit'||hook==='onHit')&&x&&x.inc&&S.hitStat,dynRec=S.dynStat&&hook!=='stats'&&hook!=='statsFinal'&&!/^show/.test(hook);
  if(hook==='onHit'&&S.hitStat)S.hookHits=(S.hookHits||0)+1;   // hits that ran On hit effects, for "on 23/60 hits"
- const call=(key,def,fn,st,v)=>{S.cur=def;if(x&&x.lines!==undefined){x._key=key;x._id=def.id}const e0=track?boostEff(x,st_):0,s0=st_&&x.log?statSnap(x):null;
+ const call=(key,def,fn,st,v)=>{S.cur=def;S.curKey=key;if(x&&x.lines!==undefined){x._key=key;x._id=def.id}const e0=track?boostEff(x,st_):0,s0=st_&&x.log?statSnap(x):null;
   const p0=hitRec?layerVal(x,'power'):0,m0=hitRec?layerVal(x,'mult'):0,d0=dynRec?dynOpen(S):null,ok=fn(st,S,x,v);
   if(s0)statDiff(x,key,s0);
   if(hitRec){const dp=layerVal(x,'power')-p0,m1=layerVal(x,'mult'),dm=m1-m0;if(Math.abs(dp)>1e-9||Math.abs(dm)>1e-9){const r=S.hitStat[key]||(S.hitStat[key]={n:0,dp:0,dpMax:0,dm:0,dmMax:0,lr:0,rMax:1});
@@ -1296,7 +1302,7 @@ function calcPlayer(run,S){
  fire(S||{run,disabled:null},'stats',P);   // trophies and other early sources first, then augments top to bottom
  applyLayers(P);
  P.bonusW=bonusWeapons(run,P);fire(S||{run,disabled:null},'statsFinal',P);   // Carousel, Torque: see the finished weapon count and Power
- if(P.spinBonusW){const s0=P.spin;for(const pc of P.spinBonusW)P.spin*=1+P.bonusW*pc/100;const L=P.log.carousel||(P.log.carousel={});L.spin=(L.spin||0)+P.spin-s0}   // Carousel: after Torque's flat Spin, whatever the socket order
+ if(P.spinBonusW){const s0=P.spin;for(const pc of P.spinBonusW)P.spin*=1+P.bonusW*pc/100;P.spinCarX=P.spin/Math.max(1e-9,s0);const L=P.log.carousel||(P.log.carousel={});L.spin=(L.spin||0)+P.spin-s0}   // Carousel: after Torque's flat Spin, whatever the socket order
  if(W.fist&&!(run.override&&run.override.kb!=null))P.kb=0;   // Bare Fists push with Impact only
  // admin overrides (Admin panel in ui.js): absolute values that replace the computed stat
  if(run.override)for(const k of Object.keys(run.override)){const v=run.override[k];if(typeof v==='number'&&isFinite(v)&&typeof P[k]==='number')P[k]=v}
@@ -1603,9 +1609,10 @@ function step(S,dt){
  }
  const capS=capOf(S.run,'spd'),capR=capOf(S.run,'spin');
  pl.spd=Math.min(capS,P.spd*(1+S.ramp.spd)*S.chill)*stallF(S,pl);
- S.over.spd=Math.max(0,P.raw.spd*(1+S.ramp.spd)*S.chill-capS);S.over.spin=Math.max(0,P.raw.spin*S.ramp.spin*S.chill-capR);
- for(const w of pl.ws){w.spin=Math.min(capR,P.spin*S.ramp.spin*S.chill);w.len=P.reach+S.ramp.reach}
- for(const b of S.balls)if(b.twin&&b.alive){const R=b.ramp;b.spd=Math.min(capS,P.spd*(1+R.spd)*S.chill)*stallF(S,b);for(const w of b.ws){w.spin=Math.min(capR,P.spin*R.spin*S.chill);w.len=P.reach+R.reach}}   // Mitosis twin: your stats with its own ramp
+ S.over.spd=Math.max(0,P.raw.spd*(1+S.ramp.spd)*S.chill-capS);const tq=P.torq&&!(S.run.override&&S.run.override.spin!=null)?torqLive(S,P,P.pow+S.ramp.pow,true):0,spin0=tq?Math.min(capR,P.raw.spin+tq):P.spin;   // Torque: Spin from live Power
+ S.over.spin=Math.max(0,(P.raw.spin+tq)*S.ramp.spin*S.chill-capR);
+ for(const w of pl.ws){w.spin=Math.min(capR,spin0*S.ramp.spin*S.chill);w.len=P.reach+S.ramp.reach}
+ for(const b of S.balls)if(b.twin&&b.alive){const R=b.ramp,tt=P.torq&&!(S.run.override&&S.run.override.spin!=null)?torqLive(S,P,P.pow+R.pow,false):0,s0=tt?Math.min(capR,P.raw.spin+tt):P.spin;b.spd=Math.min(capS,P.spd*(1+R.spd)*S.chill)*stallF(S,b);for(const w of b.ws){w.spin=Math.min(capR,s0*R.spin*S.chill);w.len=P.reach+R.reach}}   // Mitosis twin: your stats with its own ramp   // Mitosis twin: your stats with its own ramp
  /* Minis follow your live stats: with Pack Training they keep up with your Speed as it ramps, and they get their share of Armor you gain in the
     fight (Fists' Ramp). b.ra: ramp Armor already given to that Mini. */
  if(P.miniSpd||S.ramp.armor){const M=RULES.minis,ms=Math.max(M.speed,Math.min(capS,P.spd*(1+S.ramp.spd)*S.chill)),ra=(S.ramp.armor||0)*Math.max((M.armorPercent||0)/100,P.miniArmor||0);

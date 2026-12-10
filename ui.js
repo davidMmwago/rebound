@@ -885,7 +885,7 @@ function breakdown(S,run){
  const LG=(S.P&&S.P.log)||{},X=NX(),SN=TX.statNames;
  const statName={hp:SN.hp,pow:SN.power,mult:SN.mult,crit:SN.crit,critMult:X.critMult||'Crit multiplier',spd:SN.speed,spin:SN.spin,reach:SN.reach,armor:SN.armor,regen:SN.regen,kb:SN.knock||'Knockback',impact:SN.impact||'Impact',blades:X.blades||'Blades',size:X.size||'Size',projExtra:X.volley||'Volley',projBounce:X.projBounce||'Projectile bounces',bounceX:X.bounceX||'Bounce count',rampX:SN.ramp||TX.rampLabel||'Ramp',poisonX:X.poisonX||'Poison damage',burnX:X.burnX||'Burn damage',frozenX:X.frozenX||'Damage to Frozen'};
  const sv=(k,v)=>k==='crit'?(v>0?'+':'')+Math.round(v*100)+'%':k==='regen'?(v>0?'+':'')+num(v)+'/s':(v>0?'+':'')+num(v);
- const HS=S.hitStat||{},DS=S.dynStat||{},NH=S.hookHits||0,dsName={pow:SN.power,mult:SN.mult,crit:SN.crit,spd:SN.speed,reach:SN.reach,armor:SN.armor,regen:SN.regen};
+ const HS=S.hitStat||{},DS=S.dynStat||{},NH=S.hookHits||0,dsName={pow:SN.power,mult:SN.mult,crit:SN.crit,spd:SN.speed,spin:SN.spin,reach:SN.reach,armor:SN.armor,regen:SN.regen};
  const srcText=id=>{const d=DATA.augments[id]||DATA.trophies[id]||(DATA.consumables||{})[id];return d&&d.text||''};
  const isX=id=>/×(\{|\d|Mult)/.test(srcText(id));   // a ×Mult source shows its factor; a +Mult source shows what it added
  const dv=(k,v)=>k==='crit'||k==='spd'?(v>0?'+':'')+Math.round(v*100)+'%':k==='regen'?(v>0?'+':'')+num(v)+'/s':(v>0?'+':'')+num(v);
