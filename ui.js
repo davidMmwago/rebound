@@ -473,7 +473,7 @@ document.addEventListener('click',e=>{
   case'item':ok=buyItem(run,i);break;
   case'item-use':if(run.bag[i]&&run.bag[i].aug){ok=unbagAug(run,i);if(ok)refreshPreview();break}   // a bagged augment: into a free socket
    if(run.bag[i]&&run.bag[i].id==='ticket'){ok=useTicket(run,i);if(ok)achUsed(run,'ticket');break}   // Free Shop Ticket: this shop costs nothing
-   if(run.bag[i]&&run.bag[i].id==='cutter'){if(G.cutting===i){G.cutting=null;break}ok=run.augs.some(canCut);if(ok){G.cutting=i;G.view='shop'}break}   // Bolt Cutter: pick an augment (pick mode)
+   if(run.bag[i]&&run.bag[i].id==='cutter'){if(G.cutting===i){G.cutting=null;break}ok=run.augs.some(cutOk);if(ok){G.cutting=i;G.view='shop'}break}   // Bolt Cutter: pick an augment (pick mode)
    if(run.bag[i]&&run.bag[i].id==='crystal'){ok=openMarket(run,i);if(ok){achUsed(run,'crystal');G.sheetId=null;play('coin')}break}ok=toggleItem(run,i);break;
   case'void-pick':ok=pickVoid(run,b.dataset.id);if(ok)refreshPreview();break;
   case'item-sell':ok=sellItem(run,i);break;
@@ -545,7 +545,7 @@ function augRow(a,i,run,mode){
  const shadow=a.id==='mirror'&&a.sh&&AUG[a.sh.id]?a.sh:null,idef=shadow?AUG[shadow.id]:d,info=idef.info?idef.info(shadow||a,idef.v):'';
  let copy='';if(a.id==='mirror'){const nb=run.augs[i+1];copy=nb&&nb.id!=='mirror'&&AUG[nb.id]?t('mirrorCopying',{name:AUG[nb.id].name}):TX.mirrorNothing}
  const prep=mode==='prep',price=prep?sellValue(run,a.id):0,asking=prep&&G.sellArm===a;
- const cut=prep&&G.cutting!=null?(canCut(a)?' cuttable':' uncuttable'):'';
+ const cut=prep&&G.cutting!=null?(cutOk(a)?' cuttable':' uncuttable'):'';
  const crk=isCracked(run,i),ct=a.curse?tpl(TX.curseTip||'Curse: {text}',{text:terms(curseText(a.curse))}):'';   // Fragile Sockets, Cursed Stock
  return augCard({id:a.id,kind:'owned',i,tag:'li',unc:!!a.unc,cls:(off?' off':'')+(crk?' cracked':'')+(a.curse?' cursed':'')+(asking?' arming':'')+cut,
   attrs:` id="aug${i}"`+(prep?` data-drag="${i}" tabindex="0" aria-keyshortcuts="Delete"`:'')+(ct?` data-tip="${esc(ct)}"`:''),
@@ -561,7 +561,7 @@ function augRow(a,i,run,mode){
 function augList(run,mode){
  if(G.cutting!=null&&!(run.bag&&run.bag[G.cutting]&&run.bag[G.cutting].id==='cutter'))G.cutting=null;   // the Bolt Cutter left the bag
  let h=`<section class="card sockets${mode==='prep'&&G.cutting!=null?' cutting':''}"><h3>${TX.augmentsTitle} <span>${t('augmentsHint',{used:run.augs.length,slots:run.slots,cap:run.endless?'∞':RULES.run.maxSlots})}</span></h3>`
-  +(mode==='prep'&&G.cutting!=null?`<p class="cut-note">${esc(TX.cutterPick||'Bolt Cutter: click a glowing augment to remove its cap. Right-click to cancel.')}</p>`:'')+`<ol class="augs">`;
+  +(mode==='prep'&&G.cutting!=null?`<p class="cut-note">${esc((modOn(run,'cursed')&&TX.cutterPickCursed)||TX.cutterPick||'Bolt Cutter: click a glowing augment to remove its cap. Right-click to cancel.')}</p>`:'')+`<ol class="augs">`;
  run.augs.forEach((a,i)=>h+=augRow(a,i,run,mode));
  for(let i=run.augs.length;i<run.slots;i++)h+=isCracked(run,i)?`<li class="aug empty cracked"><span class="ord">${i+1}</span> ${TX.crackedEmpty||'Cracked'}${mode==='prep'?repairBtn(run,i):''}</li>`:`<li class="aug empty"><span class="ord">${i+1}</span> ${TX.emptySocket}</li>`;
  h+='</ol>';
@@ -665,7 +665,7 @@ function statTips(run,S,V,live){
    const g=k==='spd'||k==='crit'?pc(q.tot):sg(q.tot,k==='regen'?'/s':'');add(k,nm(id),g+' '+(TX.gainedFight||'this fight'))}
   const ramp=(k,v,f)=>{const r=v-(tot[k]||0);if(Math.abs(r)>1e-6)add(k,TX.rampLabel||'Ramp',f(r))};
   ramp('pow',R.pow||0,v=>sg(v));ramp('mult',R.mult||0,v=>sg(v));ramp('crit',R.crit||0,pc);ramp('spd',R.spd||0,pc);ramp('reach',R.reach||0,v=>sg(v));
-  if(R.spin>1)add('spin',TX.rampLabel||'Ramp',pc(R.spin-1));if(R.armor>0)add('armor',TX.rampLabel||'Ramp',sg(R.armor));if(S.chill<1)add('spd',TX.chilledLabel||'Chilled','×'+num(S.chill))}
+  if(R.spin>1)add('spin',TX.rampLabel||'Ramp',pc(R.spin-1));if(R.armor>0){const rx=P.rampArmorX||1,raw=R.armor/rx,xtra=R.armor-raw;add('armor',TX.rampLabel||'Ramp',sg(raw));if(xtra>1e-6){const pn=nm('vplate'),L0=L.armor||(L.armor=[]),j=L0.findIndex(s=>s.startsWith(pn+': ')),base=(LG.vplate&&LG.vplate.armor)||0,line=pn+': '+sg(base+xtra);if(j>=0)L0[j]=line;else L0.push(line)}}/* 12-11 (David): Ramp shows only its own Armor; Abyssal Plate shows all the Armor it adds, its doubling of Ramp included */if(S.chill<1)add('spd',TX.chilledLabel||'Chilled','×'+num(S.chill))}
  if(V.fist>1)add('mult',W.name,'×'+num(V.fist)+' '+(TX.fistSpeedNote||'(Speed above base, body hits)'));
  for(const l of V.lines||[])add(l.stat,l.key&&l.id&&l.key!==l.id?nm(l.key)+' ('+nm(l.id)+')':nm(l.key),l.txt,l.cond);
  const capL=(k,c)=>{if(P.over&&P.over[c]>0)add(k,TX.capLabel||'Cap',tpl(TX.cappedAt||'capped at {cap} ({over} over)',{cap:capOf(run,c),over:num(P.over[c])}))};capL('spd','spd');capL('spin','spin');capL('blades','blades');
@@ -715,7 +715,7 @@ function nextCard(run,mode){
  if(shop&&(run.bag||[]).length)h+=`<div class="bag"><b>${tpl(TX.bagTitle||'Items {n}/{max}',{n:run.bag.length,max:bagSize(run)})}</b> <span class="with">${TX.bagHint||'Switch on to use in the next fight.'}</span><div class="row">${run.bag.map((x,i)=>{
   if(x.aug){const a=AUG[x.aug];if(!a)return'';const room=run.augs.length<run.slots,cu=x.curse||(x.keep&&x.keep.curse);return `<button class="bagged ${RC(a.rar)}${cu?' cursed':''}" data-act="item-use" data-i="${i}" ${room?'':'aria-disabled="true"'} data-tip="${esc(a.name+': '+a.desc+' '+(cu?tpl(TX.curseTip||'Curse: {text}',{text:terms(curseText(cu))})+' ':'')+tpl(TX.bagAugInBag||'Bagged: click to socket. Right-click: sell for ${gold}.',{gold:sellValue(run,x.aug)})+(room?'':' '+(TX.bagAugNoRoom||'No free socket')))}">${icon('augments',x.aug)}${a.name}</button>`}
   if(x.id==='ticket'){const d=ITEM.ticket;return d?`<button class="ticket" data-act="item-use" data-i="${i}" ${run.shop&&run.shop.free?'disabled':''} data-tip="${esc(TX.ticketTip||d.desc)}">${icon('items','ticket')}${d.name}</button>`:''}
-  const d=ITEM[x.id];return d?`<button data-act="item-use" data-i="${i}" aria-pressed="${x.id==='cutter'?G.cutting===i:!!x.use}" data-tip="${esc((TX.consumableTag||'Consumable')+': '+d.desc+(itemTip(run,x.id)?' '+itemTip(run,x.id):'')+' '+tpl(TX.itemSellTip||'Right-click: sell for ${gold}',{gold:Math.floor(d.cost/2)}))}">${icon('items',x.id)}${d.name}</button>`:''}).join('')}</div></div>`;
+  const d=ITEM[x.id];return d?`<button data-act="item-use" data-i="${i}" aria-pressed="${x.id==='cutter'?G.cutting===i:!!x.use}" data-tip="${esc((TX.consumableTag||'Consumable')+': '+itemDesc(run,x.id)+(itemTip(run,x.id)?' '+itemTip(run,x.id):'')+' '+tpl(TX.itemSellTip||'Right-click: sell for ${gold}',{gold:Math.floor(d.cost/2)}))}">${icon('items',x.id)}${d.name}</button>`:''}).join('')}</div></div>`;
 if(shop&&pk==null&&(run.void||[]).includes('vcontract')&&AUG.vcontract)h+=`<p class="toll">${esc(TX.contractNextToll||'Next Toll:')} <b>${esc(tpl(TX.contractNextTollValue||'{toll} Max HP',{toll:contractToll(AUG.vcontract.v,srcState(run,'void:vcontract'))}))}</b></p>`;   // Vampiric Contract next toll (David 12-06)
 if(shop)h+=pk!=null?`<button class="go back" data-act="peek" data-i="${run.stage}" data-primary>${TX.jumpToCurrent||'Jump to current'}</button>`:`<button class="go" data-act="fight" data-primary>${TX.fightButton}</button>`;
  return h+'</section>';
@@ -748,17 +748,19 @@ function shopCard(run){
   h+=`<div class="tune${tu.sold?' sold':''}${d.cap?' cap':''}" data-tilt="flat"${tuneStyle(tu.k)}><i class="tu-fx" aria-hidden="true"></i>${icon('tuneUps',tu.k)}<div><b>${d.name}</b><span>${tuneText(tu.k)}${tu.k==='slot'?'':TX.tuneUpSuffix}</span></div><button class="buy" data-act="tune" data-i="${i}" ${tu.sold||run.gold<c?'disabled':''}>${tu.sold?TX.sold:'$'+c}</button></div>`});
  h+='</div>';
  if(sh.items&&sh.items.length){const full=(run.bag||[]).length>=bagSize(run);h+=`<div class="tunes items">`;
-  sh.items.forEach((o,i)=>{const d=ITEM[o.id];if(!d)return;h+=`<div class="tune${o.sold?' sold':''}" data-tilt="flat"><i class="tu-fx" aria-hidden="true"></i>${icon('items',o.id)}<div><b>${d.name}<em class="ctag" data-tip="${esc(TX.consumableTip||'')}">${TX.consumableTag||'Consumable'}</em></b><span${itemTip(run,o.id)?` data-tip="${esc(itemTip(run,o.id))}"`:''}>${rich(d.desc)}</span></div><button class="buy" data-act="item" data-i="${i}" ${o.sold||full||run.gold<itemCost(run,o.id)?'disabled':''}>${o.sold?TX.sold:full?(TX.bagFull||'Bag full'):'$'+itemCost(run,o.id)}</button></div>`});h+='</div>'}
+  sh.items.forEach((o,i)=>{const d=ITEM[o.id];if(!d)return;h+=`<div class="tune${o.sold?' sold':''}" data-tilt="flat"><i class="tu-fx" aria-hidden="true"></i>${icon('items',o.id)}<div><b>${d.name}<em class="ctag" data-tip="${esc(TX.consumableTip||'')}">${TX.consumableTag||'Consumable'}</em></b><span${itemTip(run,o.id)?` data-tip="${esc(itemTip(run,o.id))}"`:''}>${rich(itemDesc(run,o.id))}</span></div><button class="buy" data-act="item" data-i="${i}" ${o.sold||full||run.gold<itemCost(run,o.id)?'disabled':''}>${o.sold?TX.sold:full?(TX.bagFull||'Bag full'):'$'+itemCost(run,o.id)}</button></div>`});h+='</div>'}
  return h+'</section>';
 }
 /* Item hints for your current weapon (shop and bag): Ramp Oil shows your Ramp with it, Twin Kit how many weapons you would carry. */
 function itemTip(run,id){const d=ITEM[id];if(!d||!run)return'';const W=WEAPONS[run.weapon];
- if(id==='cutter'){const n=run.augs.filter(canCut).length;return n?tpl(TX.cutterCount||'{n} of your augments can be cut.',{n}):(TX.cutterNone||'None of your augments has a cap to cut.')}
+ if(id==='cutter'){const n=run.augs.filter(cutOk).length;return n?tpl(TX.cutterCount||'{n} of your augments can be cut.',{n}):((modOn(run,'cursed')&&TX.cutterNoneCursed)||TX.cutterNone||'None of your augments has a cap to cut.')}
  if(id==='rampoil')return tpl(TX.itemRampTip||'Your {weapon}: {ramp}.',{weapon:W.name,ramp:rampWith(W,d.v)});
  if(id==='twinkit'){const P=calcPlayer(run,null);return tpl(TX.itemWeaponsTip||'Weapons: {now} → {then}.',{now:P.blades,then:Math.min((RULES.uncapped||{}).blades||16,P.blades*(d.v.mult||2))})}
  return''}
 /* Tune-up text: the stat word gets its colour and a hover hint. Glossary keywords (Power, Crit...) already get both from rich(); the rest (Max HP,
    Speed, Spin, HP/s, the cap tune-ups' "max ..." words) use the tune-up's own "stat", "color" and "tip" in the data. */
+/* An item's card text; cursedText replaces it while Cursed Stock is on (Bolt Cutter, 12-11). */
+function itemDesc(run,id){const d=ITEM[id],c=(DATA.consumables[id]||{}).cursedText;return c&&modOn(run,'cursed')?tpl(c,d.v||{}):d.desc}
 function tuneText(k){
  const d=DATA.tuneUps[k]||{},s=terms(TUNE[k].desc),st=terms(d.stat);
  if(!st||KW[st])return rich(s);

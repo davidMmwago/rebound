@@ -1,5 +1,5 @@
 {
-  "build": "20261211162500",
+  "build": "20261211165000",
   "_about": [
     "Rebound game data. Every number and every sentence the player reads lives in this file.",
     "Safe to edit: any number, any text, any color. Keep the punctuation of the file intact: quotes, commas, brackets.",
@@ -9,7 +9,7 @@
     "You can delete a whole augment, enemy or boss to remove it from the game. Adding a new enemy or boss works from this file alone. Adding a new augment or trophy also needs code.",
     "Keys that start with an underscore are notes for humans and are ignored by the game."
   ],
-  "version": 130,
+  "version": 131,
   "rules": {
     "_note": "Distances are in arena units (the arena is 'arena.size' units wide). Speeds are units per second. Spin is radians per second (6.28 is one full turn a second).",
     "arena": {
@@ -2807,7 +2807,8 @@
       "name": "Bolt Cutter",
       "cost": 20,
       "costGrowth": 2,
-      "text": "Removes the cap on an augment for the rest of the run. Price doubles each time you buy one.",
+      "text": "Removes the cap on an augment for the rest of the run.",
+      "cursedText": "Removes the cap or curse from an augment for the rest of the run.",
       "_costNote": "costGrowth: each one bought this run multiplies the next one's price ($20, $40, $80, $160...). Selling gives half of cost (the base price).",
       "_note": "Used from the bag in the shop (pick mode in ui.js: eligible augments glow, right-click or Escape cancels). Eligible: socketed augments whose data has a \"cap\" (keys: the values that are caps, text: where the card says so). Sets uncapped on that augment for the run; it stays uncapped in the bag too.",
       "values": {}
@@ -4377,6 +4378,8 @@
     "cutterPick": "Bolt Cutter: click a glowing augment to remove its cap. Right-click to cancel.",
     "cutterCount": "{n} of your augments can be cut.",
     "cutterNone": "None of your augments has a cap to cut.",
+    "cutterNoneCursed": "None of your augments has a cap or curse to cut.",
+    "cutterPickCursed": "Bolt Cutter: click a glowing augment to remove its cap or curse. Right-click to cancel.",
     "trophyTitle": "Choose a trophy",
     "overEyebrow": "Game over",
     "overTitle": "Defeated on Tier {tier}",
