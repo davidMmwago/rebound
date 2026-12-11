@@ -560,7 +560,7 @@ function augRow(a,i,run,mode){
 }
 function augList(run,mode){
  if(G.cutting!=null&&!(run.bag&&run.bag[G.cutting]&&run.bag[G.cutting].id==='cutter'))G.cutting=null;   // the Bolt Cutter left the bag
- let h=`<section class="card sockets${mode==='prep'&&G.cutting!=null?' cutting':''}"><h3>${TX.augmentsTitle} <span>${t('augmentsHint',{used:run.augs.length,slots:run.slots})}</span></h3>`
+ let h=`<section class="card sockets${mode==='prep'&&G.cutting!=null?' cutting':''}"><h3>${TX.augmentsTitle} <span>${t('augmentsHint',{used:run.augs.length,slots:run.slots,cap:run.endless?'∞':RULES.run.maxSlots})}</span></h3>`
   +(mode==='prep'&&G.cutting!=null?`<p class="cut-note">${esc(TX.cutterPick||'Bolt Cutter: click a glowing augment to remove its cap. Right-click to cancel.')}</p>`:'')+`<ol class="augs">`;
  run.augs.forEach((a,i)=>h+=augRow(a,i,run,mode));
  for(let i=run.augs.length;i<run.slots;i++)h+=isCracked(run,i)?`<li class="aug empty cracked"><span class="ord">${i+1}</span> ${TX.crackedEmpty||'Cracked'}${mode==='prep'?repairBtn(run,i):''}</li>`:`<li class="aug empty"><span class="ord">${i+1}</span> ${TX.emptySocket}</li>`;
@@ -745,7 +745,7 @@ function shopCard(run){
    foot:`<button class="buy" data-act="buy" data-i="${i}" ${o.sold||full||run.gold<c?'disabled':''}>${o.sold?`<small>${TX.sold}</small>`:full?`<small>${TX.noSocket}</small>`:`<small>${TX.buy}</small><b>$${c}</b>`}</button>`})});   // drag the card onto the bag in the header to buy it into the item bag
  h+=`</div><h4 class="shop-sub">${TX.shopAccessories||'Accessories'}</h4><div class="tunes">`;
  sh.tunes.forEach((tu,i)=>{const d=TUNE[tu.k],c=tuneCost(run,tu.k);
-  h+=`<div class="tune${tu.sold?' sold':''}${d.cap?' cap':''}" data-tilt="flat"${tuneStyle(tu.k)}><i class="tu-fx" aria-hidden="true"></i>${icon('tuneUps',tu.k)}<div><b>${d.name}</b><span>${tuneText(tu.k)}${TX.tuneUpSuffix}</span></div><button class="buy" data-act="tune" data-i="${i}" ${tu.sold||run.gold<c?'disabled':''}>${tu.sold?TX.sold:'$'+c}</button></div>`});
+  h+=`<div class="tune${tu.sold?' sold':''}${d.cap?' cap':''}" data-tilt="flat"${tuneStyle(tu.k)}><i class="tu-fx" aria-hidden="true"></i>${icon('tuneUps',tu.k)}<div><b>${d.name}</b><span>${tuneText(tu.k)}${tu.k==='slot'?'':TX.tuneUpSuffix}</span></div><button class="buy" data-act="tune" data-i="${i}" ${tu.sold||run.gold<c?'disabled':''}>${tu.sold?TX.sold:'$'+c}</button></div>`});
  h+='</div>';
  if(sh.items&&sh.items.length){const full=(run.bag||[]).length>=bagSize(run);h+=`<div class="tunes items">`;
   sh.items.forEach((o,i)=>{const d=ITEM[o.id];if(!d)return;h+=`<div class="tune${o.sold?' sold':''}" data-tilt="flat"><i class="tu-fx" aria-hidden="true"></i>${icon('items',o.id)}<div><b>${d.name}<em class="ctag" data-tip="${esc(TX.consumableTip||'')}">${TX.consumableTag||'Consumable'}</em></b><span${itemTip(run,o.id)?` data-tip="${esc(itemTip(run,o.id))}"`:''}>${rich(d.desc)}</span></div><button class="buy" data-act="item" data-i="${i}" ${o.sold||full||run.gold<itemCost(run,o.id)?'disabled':''}>${o.sold?TX.sold:full?(TX.bagFull||'Bag full'):'$'+itemCost(run,o.id)}</button></div>`});h+='</div>'}

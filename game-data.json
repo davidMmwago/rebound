@@ -1,5 +1,5 @@
 {
-  "build": "20261211102000",
+  "build": "20261211162500",
   "_about": [
     "Rebound game data. Every number and every sentence the player reads lives in this file.",
     "Safe to edit: any number, any text, any color. Keep the punctuation of the file intact: quotes, commas, brackets.",
@@ -9,7 +9,7 @@
     "You can delete a whole augment, enemy or boss to remove it from the game. Adding a new enemy or boss works from this file alone. Adding a new augment or trophy also needs code.",
     "Keys that start with an underscore are notes for humans and are ignored by the game."
   ],
-  "version": 123,
+  "version": 130,
   "rules": {
     "_note": "Distances are in arena units (the arena is 'arena.size' units wide). Speeds are units per second. Spin is radians per second (6.28 is one full turn a second).",
     "arena": {
@@ -23,7 +23,7 @@
       "shopAugments": 3,
       "shopTuneUps": 2,
       "endlessSlots": 1,
-      "_endlessSlotsNote": "endlessSlots: extra augment sockets when endless mode starts, past maxSlots."
+      "_endlessSlotsNote": "endlessSlots: extra augment sockets when endless mode starts. Endless mode has no socket cap (maxSlots only applies before it)."
     },
     "player": {
       "baseHp": 100,
@@ -147,10 +147,11 @@
       "spinPower": 0.7
     },
     "status": {
-      "_note": "Chill: each stack slows an enemy's movement and blades by chillSlowPercent and fades by chillFadePerSecond. At chillMax stacks the enemy is Frozen (cannot move, swing, shoot or ram) for freezeSeconds; bosses for bossFreezePercent of that.",
+      "_note": "Chill: each stack slows an enemy's movement and blades by chillSlowPercent and does not fade on enemies (enemyChillFadePerSecond 0; your own Chill from The Glacier: chillFadePerSecond, also 0 since 12-11). At chillMax stacks the enemy is Frozen (cannot move, swing, shoot or ram) for freezeSeconds; bosses for bossFreezePercent of that.",
       "chillSlowPercent": 5,
       "chillMax": 10,
-      "chillFadePerSecond": 1,
+      "chillFadePerSecond": 0,
+      "enemyChillFadePerSecond": 0,
       "freezeSeconds": 1,
       "bossFreezePercent": 50,
       "_shockNote": "Shock: every hit from a shock augment (and Shock damage) adds 1 stack. Each stack cuts the damage that enemy deals by shockPercent, up to shockMax stacks; it fades by shockFadePerSecond.",
@@ -2600,7 +2601,7 @@
         "body",
         "scale"
       ],
-      "_note": "Your Armor is doubled (after all other Armor from augments and tune-ups). No healing of any kind. Each hit taken at the Armor cap: +mult to a ×Mult for the rest of the fight.",
+      "_note": "Your Armor is doubled (after all other Armor from augments and tune-ups), and so is Armor that Fists gain from Ramp during the fight. No healing of any kind. Each hit taken at the Armor cap: +mult to a ×Mult for the rest of the fight.",
       "text": "Armor counts double. You can't heal. Each hit your Armor blocks at the cap: +{mult} ×Mult this fight.",
       "values": {
         "mult": 0.05
@@ -2952,6 +2953,18 @@
       "color": "#d6b38a",
       "tip": "How big your ball is. Bigger balls are harder to push and easier to hit."
     },
+    "slot": {
+      "name": "Expansion Pack",
+      "text": "+{amount} Augment Slot",
+      "amount": 1,
+      "cost": 10,
+      "costGrowth": 2,
+      "weight": 0.3,
+      "stat": "Augment Slot",
+      "color": "#ffe08a",
+      "tip": "One more socket for an augment.",
+      "_note": "12-11 (David): $10 (David 12-11), x2 per one bought this run like the Bolt Cutter, applies on purchase (run.slots), not offered at rules.run.maxSlots outside endless. The Augments header shows sockets/cap (∞ in endless), text.augmentsHint {slots}/{cap}."
+    },
     "capspd": {
       "name": "Tailwind",
       "text": "+{amount} max Speed",
@@ -3161,7 +3174,7 @@
     "socketL": {
       "legendary": true,
       "name": "Master Socket",
-      "text": "+{slots} augment sockets, past the cap.",
+      "text": "+{slots} augment sockets.",
       "values": {
         "slots": 2
       }
@@ -4321,7 +4334,7 @@
     "sell": "Sell",
     "tuneUpSuffix": " permanently",
     "augmentsTitle": "Augments",
-    "augmentsHint": "{used}/{slots} · trigger top to bottom",
+    "augmentsHint": "{slots}/{cap} · trigger top to bottom",
     "emptySocket": "Empty",
     "yourBall": "Your ball",
     "rampLabel": "Ramp",
@@ -4668,7 +4681,7 @@
     "Ramp": "Weapon bonus gained during a fight.",
     "Poison": "{poisonDps} damage/s per stack. Permanent.",
     "Burn": "{burnDps} damage/s per stack, +{burnPower}% of Power. Fades.",
-    "Chill": "-{chillSlow}% Speed and Spin per stack. Fades. At {chillMax}: Frozen.",
+    "Chill": "-{chillSlow}% Speed and Spin per stack. At {chillMax}: Frozen.",
     "Frozen": "Can't move or attack for {freezeSeconds}s. Bosses: half as long.",
     "Knockback": "How far your hits push enemies. Max HP resists it.",
     "Impact": "How hard your ball shoves enemies it bumps.",

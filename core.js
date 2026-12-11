@@ -801,7 +801,8 @@ const AUG_CODE={
     Bleed kills are executions (S.cStore, committed in payout). The toll is charged in payout after each boss (contractPay). a.lost: Max HP
     taken for good, removed in statsFinal (after every stats hook and layer). a.store: stored Max HP. a.tiers: tolls paid. */
  vcontract:{statsFinal(a,S,P,v){P.contract=v;if(a.lost>0)P.hp=Math.max(1,P.hp-a.lost)}},   // 12-06 (David): store, toll and losses show in the Max HP hover, not on the card
- vplate:{stats(a,S,P,v){P.armor*=2;P.noHeal=1},onHurt(a,S,x,v){if(!x.capped)return;a.f.k=(a.f.k||0)+1;return true},
+ vplate:{stats(a,S,P,v){P.armor*=2;P.rampArmorX=(P.rampArmorX||1)*2;P.noHeal=1},   // 12-11 (David): Fists' Ramp Armor counts double too
+ onHurt(a,S,x,v){if(!x.capped)return;a.f.k=(a.f.k||0)+1;return true},
   onHit(a,S,c,v){const k=a.f.k||0;if(k){c.mult*=1+v.mult*k;return true}},live:(a,S,v)=>a.f.k?'×'+f1(1+v.mult*a.f.k):''},
  /* Distant Star: weapon blades and projectiles pass through enemies closer than reach (edge to edge, from the ball that swings or shot them; step());
     every weapon and projectile hit that lands gets ×mult. */
@@ -1101,8 +1102,8 @@ if(SHOW_MULT[id])AUG[id].showMult=SHOW_MULT[id];if(SHOW_POW[id])AUG[id].showPow=
 
 const TUNE={},TUNE_IDS=['hp','pow','spd','spin','reach','armor','crit','regen','knock','impact','mini'];
 /* The eleven fixed ids, then any cap tune-ups (an entry with "cap": spd, spin, blades, volley or armor). */
-for(const k of Object.keys(DATA.tuneUps))if(k[0]!=='_'&&!TUNE_IDS.includes(k)&&DATA.tuneUps[k]&&(CAP_KEYS.includes(DATA.tuneUps[k].cap)||k==='blade'||k==='size'))TUNE_IDS.push(k);   // 'blade': +1 weapon per purchase
-for(const k of TUNE_IDS){const d=DATA.tuneUps[k];TUNE[k]=wVariants({name:d.name,desc:tpl(d.text,{amount:d.amount}),tip:d.tip==null?null:d.tip,amount:d.amount,weight:d.weight==null?1:d.weight,cap:d.cap||null,cost:d.cost,costStep:d.costStep},d,{amount:d.amount})}   // weight: how often it shows up in the shop (1 = normal)
+for(const k of Object.keys(DATA.tuneUps))if(k[0]!=='_'&&!TUNE_IDS.includes(k)&&DATA.tuneUps[k]&&(CAP_KEYS.includes(DATA.tuneUps[k].cap)||k==='blade'||k==='size'||k==='slot'))TUNE_IDS.push(k);   // 'slot': Expansion Pack, +amount sockets now   // 'blade': +1 weapon per purchase
+for(const k of TUNE_IDS){const d=DATA.tuneUps[k];TUNE[k]=wVariants({name:d.name,desc:tpl(d.text,{amount:d.amount}),tip:d.tip==null?null:d.tip,amount:d.amount,weight:d.weight==null?1:d.weight,cap:d.cap||null,cost:d.cost,costStep:d.costStep,costGrowth:d.costGrowth||0},d,{amount:d.amount})}   // weight: how often it shows up in the shop (1 = normal)
 /* Trophy behaviour by id. Trophies are a source (section 4): they can use any hook an augment can, with the same signature, and run before
    every augment. stats(t,S,P,v) runs when the player's stats are worked out. Rule changes (weak, coupon...) are checked by id where they apply. */
 const TROPHY_CODE={
@@ -1536,7 +1537,7 @@ function wallLook(S,b){}
 function bounceEvent(S,b){
  S.lastBounce=S.t;const D=S.P.W.rampDef;
  for(let k=0;k<S.P.bounceX;k++){S.bounces++;count(S,'bounces');fire(S,'onBounce',b);if(D.speedPercentPerBounce&&(b.player||b.twin))S.ramp.spd+=(D.speedPercentPerBounce+((S.P.rampAdd||{}).speedPercentPerBounce||0))/100*S.P.rampX;
-  if(D.armorPerBounce&&b.player){const g=(D.armorPerBounce+((S.P.rampAdd||{}).armorPerBounce||0))*S.P.rampX;if(g>0){S.ramp.armor=(S.ramp.armor||0)+g;b.armor+=g}}}   // Bare Fists: Armor per bounce too
+  if(D.armorPerBounce&&b.player){const g=(D.armorPerBounce+((S.P.rampAdd||{}).armorPerBounce||0))*S.P.rampX*(S.P.rampArmorX||1);if(g>0){S.ramp.armor=(S.ramp.armor||0)+g;b.armor+=g}}}   // Bare Fists: Armor per bounce too
  if(b.player&&S.boss&&S.boss.alive&&S.bossDef.code.onPlayerBounce)S.bossDef.code.onPlayerBounce(S,b,S.bossDef.v);
 }
 /* Geometry helpers. seg() gives a weapon's blade as a line [x1,y1,x2,y2]. */
@@ -1586,7 +1587,7 @@ function step(S,dt){
      e.burn=Math.max(0,e.burn-.5*CB.burnStacksLostPerSecond*P.burnDecay);if(P.burnGrow&&e.burn>0)e.burn*=Math.sqrt(1+P.burnGrow)}   // Inferno: Burn grows each second
     if(e.alive&&e.bleed>0&&P.contract){const BV=P.contract,d=damage(S,e,e.bleed*.5*BV.bleedPercent/100*e.maxhp*(e.boss?BV.bossPercent/100:1)*P.poisonX*P.burnX*cx*S.overtime,'bleed');credit(d);   // Vampiric Contract: Poison and Burn damage boosts count
      if(!e.alive&&d>0)contractExec(S,e,BV);else{e.bleed*=Math.pow(1-BV.fadePercent/100*P.burnDecay,.5);if(P.burnGrow)e.bleed*=Math.sqrt(1+P.burnGrow);if(e.bleed<1)e.bleed=0}}   // Accelerant/Inferno: slower fade, growth
-    if(e.alive&&e.chill>0)e.chill=Math.max(0,e.chill-.5*ST.chillFadePerSecond);
+    if(e.alive&&e.chill>0)e.chill=Math.max(0,e.chill-.5*(ST.enemyChillFadePerSecond==null?ST.chillFadePerSecond:ST.enemyChillFadePerSecond));   // 12-11 (David): enemy Chill holds until it Freezes
     if(e.alive&&e.shock>0)e.shock=Math.max(0,e.shock-.5*ST.shockFadePerSecond)}
    /* Poison and Burn on your balls (The Reflection's Venom Gland, Matchstick and the like): the enemy rules (Burn's Power share uses its Power in your
       Power terms), shrunk by S.rK (its Max HP / yours), so a stack costs you the same share of Max HP it costs an enemy. */
@@ -1788,7 +1789,7 @@ function augCost(run,id){if(run.shop&&run.shop.free)return 0;return Math.max(1,C
 function sellValue(run,id){const c=COST[AUG[id].rar];return has(run,'recycle')?c:Math.floor(c*RULES.economy.sellPercent/100)}
 function itemCost(run,id){const d=ITEM[id];return run.shop&&run.shop.free?0:Math.round(d.cost*Math.pow(d.costGrowth,(run.itemBuys&&run.itemBuys[id])||0))}   // costGrowth (Bolt Cutter): each one bought this run multiplies the next one's price
 function bagSize(run){return CONS.bagSize+((run&&run.bagX)||0)}   // the Big Satchel adds slots
-function tuneCost(run,k){if(run.shop&&run.shop.free)return 0;return(TUNE[k].cost!=null?TUNE[k].cost:RULES.economy.tuneUpBaseCost)+(TUNE[k].costStep!=null?TUNE[k].costStep:RULES.economy.tuneUpCostStep)*(run.tune[k]||0)}   // cap tune-ups can set their own starting "cost"
+function tuneCost(run,k){if(run.shop&&run.shop.free)return 0;if(TUNE[k].costGrowth)return Math.round((TUNE[k].cost||RULES.economy.tuneUpBaseCost)*Math.pow(TUNE[k].costGrowth,run.tune[k]||0));return(TUNE[k].cost!=null?TUNE[k].cost:RULES.economy.tuneUpBaseCost)+(TUNE[k].costStep!=null?TUNE[k].costStep:RULES.economy.tuneUpCostStep)*(run.tune[k]||0)}   // cap tune-ups can set their own starting "cost"
 /* needs "blade" (augments and tune-ups in the data): only offered to weapons with a blade or bow, not Bare Fists, where Spin, Reach and Knockback do nothing. */
 const fits=(run,d)=>!(d&&((d.needs==='blade'&&WEAPONS[run.weapon].fist)||(d.needs==='melee'&&(WEAPONS[run.weapon].fist||WEAPONS[run.weapon].type==='bow'))||(d.needs==='ranged'&&!(WEAPONS[run.weapon].type==='bow'||run.augs.some(x=>x.id==='sidearm'||x.id==='multi')))));   // ranged: Bow, or Sidearm or Multishot owned
 /* The chance weight of each rarity for one shop augment offer at this tier (Rare Taste: the third rarity, Rare, and every rarity above it). */
@@ -1807,7 +1808,7 @@ function rollShop(run,keepReroll){
   if(!c.length)c=ids.filter(k=>!owned.has(k)&&!offers.some(o=>o.id===k));
   if(c.length){const o={id:pick(run,c),sold:false};if(modOn(run,'cursed')&&rnd(run)*100<MODS.cursed.v.chancePercent){const k=rollCurse(run);if(k)o.curse=k}offers.push(o)}}   // Cursed Stock
  if(modOn(run,'sealed')&&offers.length){const ix=offers.map((o,i)=>i);for(let k=0;k<Math.min(MODS.sealed.v.count||1,ix.length);k++){const j=ix.splice(rnd(run)*ix.length|0,1)[0];offers[j].sealed=1}}   // Sealed Shop: face down until bought
- const tk=Object.keys(TUNE).filter(k=>TUNE[k].weight>0&&fits(run,DATA.tuneUps[k])&&!(TUNE[k].cap&&uncapped(run,TUNE[k].cap))&&!(TUNE[k].cap==='armor'&&capRaise(run,'armor')>=95-baseCap('armor'))&&afford(tuneCost(run,k))),tunes=[],nt=Math.min(tk.length,RULES.run.shopTuneUps);
+ const tk=Object.keys(TUNE).filter(k=>TUNE[k].weight>0&&fits(run,DATA.tuneUps[k])&&!(TUNE[k].cap&&uncapped(run,TUNE[k].cap))&&!(TUNE[k].cap==='armor'&&capRaise(run,'armor')>=95-baseCap('armor'))&&!(k==='slot'&&slotCapped(run))&&afford(tuneCost(run,k))),tunes=[],nt=Math.min(tk.length,RULES.run.shopTuneUps);
  while(tunes.length<nt){const left=tk.filter(k=>!tunes.some(t=>t.k===k));let tw=0;for(const k of left)tw+=TUNE[k].weight;let x=rnd(run)*tw,k=left[0];for(const q of left){x-=TUNE[q].weight;if(x<0){k=q;break}}tunes.push({k,sold:false})}   // weighted: Hatchling is rarer
  const base=rerollBase(run);
  const ik=Object.keys(ITEM).filter(k=>ITEM[k].weight>0&&fits(run,DATA.consumables[k])&&afford(ITEM[k].cost)),items=[];   // weight 0: never in the shop (the Free Shop Ticket)
@@ -1820,7 +1821,9 @@ function rerollBase(run){return has(run,'couponL')?TROPHY.couponL.v.rerollBase:h
 function toggleLock(run){const sh=run.shop;if(!sh||sh.kept)return false;sh.locked=!sh.locked;return true}
 function buyOffer(run,i){const o=run.shop.offers[i];if(!o||o.sold||run.augs.length>=run.slots)return false;const c=augCost(run,o.id);if(run.gold<c)return false;run.gold-=c;o.sold=true;   // cap Legendaries: the cap is gone for the rest of the run
  run.augs.push(newAug(o));noteSealed(run,o);return true}
-function buyTune(run,i){const t=run.shop.tunes[i];if(!t||t.sold)return false;const c=tuneCost(run,t.k);if(run.gold<c)return false;run.gold-=c;t.sold=true;run.tune[t.k]=(run.tune[t.k]||0)+1;return true}
+function buyTune(run,i){const t=run.shop.tunes[i];if(!t||t.sold)return false;const c=tuneCost(run,t.k);if(run.gold<c)return false;run.gold-=c;t.sold=true;run.tune[t.k]=(run.tune[t.k]||0)+1;if(t.k==='slot')run.slots+=TUNE.slot.amount;return true}
+/* The socket cap (rules.run.maxSlots). Endless mode has none (David 12-11). */
+function slotCapped(run){return!run.endless&&run.slots>=RULES.run.maxSlots}
 function reroll(run){const c=run.shop.reroll;if(run.gold<c)return false;run.gold-=c;rollShop(run,true);modStat(run,'rerolls');return true}
 function sellAug(run,i){const a=run.augs[i];if(!a)return false;if(a.sealedNew)modStat(run,'sealedSold');   // a sealed buy sold before any fight (secret achievement)
  run.gold+=sellValue(run,a.id);run.augs.splice(i,1);return true}
@@ -1864,7 +1867,7 @@ function startEndless(run){if(run.endless)return false;run.endless=true;run.slot
 function advance(run){
  run.active=[];
  if(run.stage===2){
-  const have=new Set(run.trophies),L=!!run.endless,opts=Object.keys(TROPHY).filter(k=>TROPHY[k].legendary===L&&(k==='socket'?run.slots<RULES.run.maxSlots:TROPHY[k].many||!have.has(k))),p=[];   // after an endless boss: legendary trophies only
+  const have=new Set(run.trophies),L=!!run.endless,opts=Object.keys(TROPHY).filter(k=>TROPHY[k].legendary===L&&(k==='socket'?!slotCapped(run):TROPHY[k].many||!have.has(k))),p=[];   // after an endless boss: legendary trophies only
   while(p.length<3&&opts.length){let tw=0;for(const q of opts)tw+=TROPHY[q].weight;let x=rnd(run)*tw,i=0;for(;i<opts.length-1;i++){x-=TROPHY[opts[i]].weight;if(x<0)break}p.push(opts.splice(i,1)[0])}   // weighted: Spare Socket shows up a little more often
   run.pending=p.length?p:null;run.pendingL=L&&!!p.length;{const g=bossHpFor(run.tier);run.bossHp=bossHp(run)+g;run.lastBossHp=g}run.tier++;run.stage=0;run.grown=(run.grown||0)+1;if(!run.bosses[run.tier-1])run.bosses[run.tier-1]=pickBoss(run,run.tier);
  }else run.stage++;
@@ -1909,5 +1912,5 @@ function repairCost(run){const v=(MODS.fragile||{}).v||{};return run.shop&&run.s
 function repairSocket(run,i){if(!isCracked(run,i))return false;const c=repairCost(run);if(run.gold<c)return false;run.gold-=c;run.cracks=run.cracks.filter(x=>x!==i);modStat(run,'repairs');return true}
 function crackSocket(run){const ok=[];for(let i=0;i<run.slots;i++)if(!isCracked(run,i))ok.push(i);if(!ok.length)return null;const i=pick(run,ok);(run.cracks||(run.cracks=[])).push(i);return i}
 
-const CORE={ENDLESS_POOL,pickBoss,MODS,MOD_IDS,CURSES,DIFF,cleanMods,modOn,modPoints,diffIndex,diffOf,ballCol,curseText,isCracked,repairCost,repairSocket,crackSocket,crackedAug,WCUR,curWeapon,nameFor,descFor,augV,canCut,useCutter,bossHp,bossHpFor,velExtra,ironExtra,startEndless,bagAug,unbagAug,canBag,bagOwned,useTicket,bagSize,itemCost,nHas,toggleLock,rerollBase,statView,shopState,openMarket,pickVoid,voidPool,isVoid,VOID_RAR,rampWith,statusesApplied,LTN,capOf,baseCap,CAP_KEYS,shownMult,shopMult,ITEM,CONS,buyItem,toggleItem,sellItem,ENEMY_CODE,ELITE,isOff,setOff,DATA,RULES,AW,AH,TAU,WEAPONS,ENEMY,BOSS,AUG,TUNE,TROPHY,RAR,COST,CORE_PROBLEMS,tpl,rnd,newRun,newFight,step,calcPlayer,genEnc,planTier,encAt,endlessScale,short,addSourceKind,addChill,freeze,srcState,sourceLists,fire,inc,more,hasTag,count,rollShop,buyOffer,buyTune,reroll,sellAug,moveAug,moveAugTo,payout,advance,pickTrophy,augCost,sellValue,tuneCost,bossFor,seg,enemies,minis};
+const CORE={slotCapped,ENDLESS_POOL,pickBoss,MODS,MOD_IDS,CURSES,DIFF,cleanMods,modOn,modPoints,diffIndex,diffOf,ballCol,curseText,isCracked,repairCost,repairSocket,crackSocket,crackedAug,WCUR,curWeapon,nameFor,descFor,augV,canCut,useCutter,bossHp,bossHpFor,velExtra,ironExtra,startEndless,bagAug,unbagAug,canBag,bagOwned,useTicket,bagSize,itemCost,nHas,toggleLock,rerollBase,statView,shopState,openMarket,pickVoid,voidPool,isVoid,VOID_RAR,rampWith,statusesApplied,LTN,capOf,baseCap,CAP_KEYS,shownMult,shopMult,ITEM,CONS,buyItem,toggleItem,sellItem,ENEMY_CODE,ELITE,isOff,setOff,DATA,RULES,AW,AH,TAU,WEAPONS,ENEMY,BOSS,AUG,TUNE,TROPHY,RAR,COST,CORE_PROBLEMS,tpl,rnd,newRun,newFight,step,calcPlayer,genEnc,planTier,encAt,endlessScale,short,addSourceKind,addChill,freeze,srcState,sourceLists,fire,inc,more,hasTag,count,rollShop,buyOffer,buyTune,reroll,sellAug,moveAug,moveAugTo,payout,advance,pickTrophy,augCost,sellValue,tuneCost,bossFor,seg,enemies,minis};
 if(typeof module!=='undefined')module.exports=CORE;
