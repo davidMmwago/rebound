@@ -285,7 +285,7 @@ const BOSS_CODE={
    l.alive=false;fx(S,{k:'ring',x:k.x,y:k.y,r:k.r+18,col:k.col});snd(S,'clack');count(S,'merges')}},
  reflect:{offAtStart:run=>[run.augs[0]],
   /* Copies your weapon, then takes your top augment and uses it (see ECHO below); at half HP it gives it back and takes your second, at 25% your third. */
-  onSpawn(S,b,v){const P=S.P,W=P.W;b.spd=P.spd*v.speedPercent/100;if(W.fist){b.body=Math.max(4,P.pow*v.fistBodyPercent/100)}else for(let i=0;i<P.blades;i++)b.ws.push(mkW(W.type,Math.max(3,P.pow*v.powerPercent/100),Math.min(P.reach,v.maxReach),Math.min(P.spin,v.maxSpin),{ang:Math.PI+i*TAU/P.blades,dir:-1,every:v.bowFireEvery}));
+  onSpawn(S,b,v){const P=S.P,W=P.W;b.spd=P.spd*v.speedPercent/100;if(W.fist||S.talisman){b.body=Math.max(4,P.pow*v.fistBodyPercent/100)}else for(let i=0;i<P.blades;i++)b.ws.push(mkW(W.type,Math.max(3,P.pow*v.powerPercent/100),Math.min(P.reach,v.maxReach),Math.min(P.spin,v.maxSpin),{ang:Math.PI+i*TAU/P.blades,dir:-1,every:v.bowFireEvery}));
    b.refl=true;b.hpK=b.maxhp/Math.max(1,P.hp);S.rK=b.hpK;b.rampX=1;b.rk=1;S.echo=null;BOSS_CODE.reflect.copy(S,b,v,0)},
   copy(S,b,v,i){let a=S.lock?null:S.run.augs[i];if(a&&isVoid(a.id))a=null;   // never a Void augment
   if(i>0)setOff(S,[a]);const d=a&&AUG[a.id];b.rk=1+(d?(d.rar+1)*(v.perRarityPercent||0)/100:0);if(d&&S.ach&&d.rar>S.ach.reflRar)S.ach.reflRar=d.rar;
@@ -1685,7 +1685,8 @@ function step(S,dt){
     if(p.bcd<=0){p.bcd=CB.bodyHitCooldown;if(p.player||p.twin){S.hitOwner=p.twin?'twin':null;if(P.W.fist&&!P.noWeapon)playerHit(S,e,'body',1,null,true);S.hitOwner=null;fire(S,'onTouch',e)}else if(p.hut){}else{S.hitOwner=p.miniYou?'miniyou':null;S.myBall=p.miniYou?p:null;const mp=S.t<S.miniHunt?Math.max(RULES.minis.powerPercent/100,S.miniHuntShare):RULES.minis.powerPercent/100;
      playerHit(S,e,'mini',p.miniYou?(P.W.fist?p.share:mp):mp*P.miniDmgX);S.hitOwner=null;S.myBall=null;
      if(e.alive&&P.miniKb>0)knockBy(S,e,p.x,p.y,pushStat(S)*P.miniKb);if(e.alive&&S.t<S.miniTouch)fire(S,'onTouch',e)}}   // Pack Training knock, Pack Hunt and Pack Contact windows
-    if(e.alive&&p.alive&&e.body>0&&(e.bcd<=0||e.ram)&&!(e.frozen>0)){e.bcd=CB.enemyBodyHitCooldown;const rv=e.ram&&RAMV();S.esrc='body';enemyHit(S,e,p,e.body*(rv?(e.kind==='grunt'?rv.gruntRamDamageMult:rv.ramDamageMult):1));S.esrc=null;
+    if(e.alive&&p.alive&&e.body>0&&(e.bcd<=0||e.ram)&&!(e.frozen>0)&&!(e.boss&&e.ws.length&&!e.ram&&CB.armedBossBodyDamage===false&&!(DATA.bosses[e.kind]&&DATA.bosses[e.kind].bodyWhileArmed))){   // 12-10 (David): a boss holding a weapon only hurts with the weapon
+    e.bcd=CB.enemyBodyHitCooldown;const rv=e.ram&&RAMV();S.esrc='body';enemyHit(S,e,p,e.body*(rv?(e.kind==='grunt'?rv.gruntRamDamageMult:rv.ramDamageMult):1));S.esrc=null;
      if(rv&&p.alive){knock(S,p,e.x,e.y,rv.ramKnock);p.knockT=S.t;endRam(e);fx(S,{k:'ring',x:p.x,y:p.y,r:p.r+18,col:e.col});snd(S,'impact')}
      else if(e.impact>0&&p.alive){knock(S,p,e.x,e.y,e.impact);p.knockT=S.t}}   // pool balls shove your ball on contact (stripes harder)   // a ram hits hard and knocks you flying
     if(S.done){exitHalf(S,tk);return}

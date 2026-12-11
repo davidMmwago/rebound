@@ -1,5 +1,5 @@
 {
-  "build": "20261210215500",
+  "build": "20261211102000",
   "_about": [
     "Rebound game data. Every number and every sentence the player reads lives in this file.",
     "Safe to edit: any number, any text, any color. Keep the punctuation of the file intact: quotes, commas, brackets.",
@@ -9,7 +9,7 @@
     "You can delete a whole augment, enemy or boss to remove it from the game. Adding a new enemy or boss works from this file alone. Adding a new augment or trophy also needs code.",
     "Keys that start with an underscore are notes for humans and are ignored by the game."
   ],
-  "version": 120,
+  "version": 123,
   "rules": {
     "_note": "Distances are in arena units (the arena is 'arena.size' units wide). Speeds are units per second. Spin is radians per second (6.28 is one full turn a second).",
     "arena": {
@@ -119,6 +119,7 @@
       "wallBounceJitter": 0.3,
       "bodyHitCooldown": 0.3,
       "enemyBodyHitCooldown": 0.45,
+      "armedBossBodyDamage": false,
       "parryCooldown": 0.3
     },
     "elites": {
@@ -3562,6 +3563,7 @@
   "bosses": {
     "_note": "Same stat fields as enemies, plus 'rule' (shown to the player), 'phase2' (what changes at half HP), 'weak' and 'resists' (keywords shown on the boss card) and 'values' (numbers the boss's special behaviour reads). hp is multiplied by rules.scaling.bossHpFactor. A boss added here with no code is simply a big enemy with these stats. Optional minTier: the boss never comes before that tier.",
     "bulwark": {
+      "bodyWhileArmed": true,
       "name": "The Bulwark",
       "minTier": 3,
       "rule": "Heavy Armor. Crits and wall slams crack it, lowering its Armor.",
@@ -3614,7 +3616,7 @@
       "name": "The Reflection",
       "rule": "Copies your weapon and takes your top augment, dealing +{perRarityPercent}% damage per rarity.",
       "phase2": "Takes Your Second Augment, Then Your Third At 25%.",
-      "debuff": "Effects of its stolen augments.",
+      "debuff": "Copies your weapon.",
       "hp": 270,
       "radius": 25,
       "speed": 190,
@@ -3846,6 +3848,7 @@
       "spawns": "swarm"
     },
     "furnace": {
+      "bodyWhileArmed": true,
       "name": "The Furnace",
       "rule": "Immune to Burn. On bounce: take {hpPercent}% Max HP.",
       "phase2": "Creates Two Glowing Walls That Deal {hotPercent}% Max HP On Bounce.",
@@ -3912,6 +3915,7 @@
       }
     },
     "gavel": {
+      "bodyWhileArmed": true,
       "name": "The Gavel",
       "minTier": 3,
       "rule": "Huge Knockback. Getting slammed into a wall costs {hpPercent}% Max HP.",
