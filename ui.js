@@ -251,6 +251,7 @@ function loadAssets(){
  for(const k of Object.keys(I.balls||{}))img('ball.'+k,I.balls[k]);
  for(const k of Object.keys(I.weapons||{}))img('weapon.'+k,I.weapons[k]);
  for(const k of Object.keys(I.projectiles||{}))img('proj.'+k,I.projectiles[k]);
+ for(const k of Object.keys(I.effects||{}))if(k[0]!=='_')img('fx.'+k,I.effects[k]);   // effect art: fx.phantomTrail
  img('floor',I.arenaFloor);
  const rest=o=>{for(const k of Object.keys(o||{})){if(k[0]==='_')continue;const v=o[k];if(v&&typeof v==='object')rest(v);else if(typeof v==='string'&&/\.(png|jpe?g|gif|webp|svg)$/i.test(v)&&!seen.has(v))img(null,v)}};
  rest(I);   // card icons, card frames, the sell needle, the logo: everything else under assets.images
@@ -306,7 +307,7 @@ const SFX={
  wall:()=>tone(430+Math.random()*150,.05,'triangle',.05),clack:()=>tone(840+Math.random()*220,.04,'square',.03),
  hit:()=>tone(210,.09,'square',.05,95),crit:()=>tone(520,.13,'square',.06,1040),parry:()=>tone(1500+Math.random()*500,.06,'triangle',.045),
  pop:()=>tone(620,.12,'sine',.07,150),hurt:()=>tone(140,.12,'sawtooth',.05,70),zap:()=>tone(1800,.08,'sawtooth',.035,300),
- boom:()=>tone(110,.25,'sawtooth',.07,40),shot:()=>tone(900,.05,'triangle',.03,500),
+ boom:()=>tone(110,.25,'sawtooth',.07,40),shot:()=>tone(900,.05,'triangle',.03,500),sidearm:()=>tone(900,.05,'triangle',.03,500),   // Sidearm with no file: the shot beep
  win:()=>[523,659,784,1047].forEach((f,i)=>tone(f,.18,'triangle',.06,0,i*.09)),lose:()=>[392,330,262,196].forEach((f,i)=>tone(f,.22,'sawtooth',.05,0,i*.12)),
  bossdie:()=>{tone(90,.5,'sawtooth',.09,30);tone(660,.3,'triangle',.05,1320,.1)},coin:()=>tone(1320,.08,'square',.035,1760),deny:()=>tone(160,.1,'square',.04),
  impact:()=>{tone(65,.4,'sawtooth',.1,28);tone(1400,.07,'square',.05,180)},
@@ -652,11 +653,11 @@ function statTips(run,S,V,live){
  add('crit',TX.baseLabel||'Base',num(pr.critChancePercent)+'%');tune('crit','crit',a=>sg(a,'%'));
  add('spd',W.name,num(W.spd));tune('spd','spd',a=>sg(a,'%'));
  if(!W.fist){add('spin',W.name,num(W.spin));tune('spin','spin',a=>sg(a,'%'));add('reach',W.name,num(W.reach));tune('reach','reach',a=>sg(a,'%'));add('blades',W.name,num(W.blades));tune('blade','blades',a=>sg(a))}
- tune('armor','armor',a=>sg(a));tune('regen','regen',a=>sg(a,'/s'));
+ tune('armor','armor',a=>sg(a));tune('regen','regen',a=>sg(a,'/s'));tune('cd','cool',a=>'−'+num(a)+'%');
  if(W.kb)add('kb',W.name,num(W.kb));tune('knock',W.fist?'impact':'kb',a=>sg(a,'%'));   // Bare Fists: Counterweight raises Impact
  if(W.impact||pr.impact)add('impact',W.name,num(W.impact+(pr.impact||0)));tune('impact','impact',a=>sg(a));
  if(W.type==='bow'||P.projExtra>0)add('volley',TX.baseLabel||'Base','1');
- const MAP={projExtra:'volley'},FR={crit:1};
+ const MAP={projExtra:'volley',cdr:'cool',cdX:'cool'},FR={crit:1};
  const LG=P.log||{};for(const id in LG)for(const k in LG[id]){const v=LG[id][k];
   if(k.startsWith('inc.')){const s=k.slice(4);add(MAP[s]||s,nm(id),pc(v))}
   else if(k.startsWith('more.')){const s=k.slice(5);add(MAP[s]||s,nm(id),'×'+num(v))}
@@ -678,6 +679,7 @@ function statTips(run,S,V,live){
  out.pow=(out.pow||'')+note('pow',V.powB);out.mult=(TX.multOrder||'+Mult adds first, then ×Mult multiplies, top socket to bottom.')+'\n'+(out.mult||'')+note('mult',V.multB);
  out.hit=(TX.hitTip||'Power × Mult: one hit before Crits and enemy Armor.')+note('hit',V.hitB);
  out.armor=tpl(TX.armorCapTip||'',{cap:capOf(run,'armor')})+(out.armor?'\n'+out.armor:'');
+ out.cool=tpl(TX.coolTip||'Reduces the delay of recurring augments.',{cap:RULES.player.cooldownCapPercent==null?60:RULES.player.cooldownCapPercent})+(out.cool?'\n'+out.cool:'');
  return out;
 }
 const condEm=b=>b>1e-6?`<em class="cb">(+${num(b)})</em>`:'';
@@ -688,7 +690,7 @@ function statBlock(run){
  return `<section class="card" id="yourball"><h3>${TX.yourBall} <span>${W.name}${P.blades>1&&blade?' ×'+P.blades:''}</span></h3>
   <p class="ramp"><b class="hint" data-tip="${esc(tpl(TX.rampTip||'',{weapon:W.name,ramp:W.ramp}))}">${TX.rampLabel}</b> ${rich(W.ramp)}${P.rampX>1?' (×'+num(P.rampX)+')':''}. ${TX.rampResets}</p>
   <dl class="stats">${row(N.hp,P.hp,'','hp')}${row(N.power,num(V.pow),'','pow',V.powB)}${row(N.mult,'×'+num(V.mult),'','mult',V.multB)}${row(N.hit||'Hit',num(V.hit),'','hit',V.hitB)}${row(N.crit,Math.round(V.crit*100)+'%','','crit')}
-  ${row(N.speed,Math.round(P.spd),'spd','spd')}${blade?row(N.spin,num(P.spin),'spin','spin')+row(N.reach,Math.round(P.reach),'','reach')+row(X.blades||'Blades',P.blades,'blades','blades'):''}${volley?row(X.volley||'Volley',1+P.projExtra,'volley','volley'):''}${row(N.armor,num(P.armor),'armor','armor')}${row(N.regen,num(P.regen)+'/s','','regen')}${W.fist&&!(P.kb>0)?'':row(N.knock||'Knockback',Math.round(P.kb),'','kb')}${row(N.impact||'Impact',Math.round(P.impact),'','impact')}${run.augs.some(x=>AUG[x.id]&&AUG[x.id].tags.includes('swarm'))||(run.void||[]).some(id=>AUG[id]&&AUG[id].tags.includes('swarm'))?`<div data-tip="${esc(tpl(TX.minisCapTip||'Most Minis alive at once: {cap}.',{cap:RULES.minis.safetyLimit||60}))}"><dt>${N.minis||'Minis'}</dt><dd><i class="cap">${tpl(TX.minisCap||'max {cap}',{cap:RULES.minis.safetyLimit||60})}</i></dd></div>`:''}</dl>${tagTracker(run)}</section>`;
+  ${row(N.speed,Math.round(P.spd),'spd','spd')}${blade?row(N.spin,num(P.spin),'spin','spin')+row(N.reach,Math.round(P.reach),'','reach')+row(X.blades||'Blades',P.blades,'blades','blades'):''}${volley?row(X.volley||'Volley',1+P.projExtra,'volley','volley'):''}${row(N.armor,num(P.armor),'armor','armor')}${row(N.regen,num(P.regen)+'/s','','regen')}${P.cool!=null&&(Math.abs(P.cool-1)>1e-9||hasCooldownAug(run))?row(N.cool||'Cooldown',(P.cool<1?'−':'')+Math.round(Math.abs(1-P.cool)*100)+'%','','cool'):''}${W.fist&&!(P.kb>0)?'':row(N.knock||'Knockback',Math.round(P.kb),'','kb')}${row(N.impact||'Impact',Math.round(P.impact),'','impact')}${run.augs.some(x=>AUG[x.id]&&AUG[x.id].tags.includes('swarm'))||(run.void||[]).some(id=>AUG[id]&&AUG[id].tags.includes('swarm'))?`<div data-tip="${esc(tpl(TX.minisCapTip||'Most Minis alive at once: {cap}.',{cap:RULES.minis.safetyLimit||60}))}"><dt>${N.minis||'Minis'}</dt><dd><i class="cap">${tpl(TX.minisCap||'max {cap}',{cap:RULES.minis.safetyLimit||60})}</i></dd></div>`:''}</dl>${tagTracker(run)}</section>`;
 }
 /* The next-fight card. Its tracker shows the tier's three fights (two circles and a diamond). In the shop, the current fight and the ones still ahead are
    buttons: pressing one previews that fight here and in the warm-up (G.peek), and the Fight button becomes "Jump to current". */
@@ -831,7 +833,7 @@ function fightBall(run){
  return `<section class="card ballcard"><h3>${TX.yourBall} <span>${S.P.W.name}</span>
    <button class="fold-btn" data-act="stats" aria-expanded="${G.statsOpen}" aria-controls="livestats">${TX.statsToggle||'Stats'}<i></i></button></h3>
   <div class="hpbar"><i id="hpfill"></i><i id="hpblood"></i><b id="hptxt"></b></div><p class="ramp" id="rampline"></p>
-  <div class="fold${G.statsOpen?' open':''}" id="livestats"><div><dl class="stats livegrid">${LIVE.filter(l=>!(S.P.W.fist&&(l[0]==='spin'||l[0]==='reach'))).map(l=>`<div id="ls-${l[0]}"${l[0]==='minis'?' hidden':''}><dt>${N[l[0]]||l[0]}</dt><dd><b>–</b>${caps[l[0]]?capTxt(run,caps[l[0]]):''}<span class="sd">${l[5]?'<em class="cb"></em>':''}<small></small></span></dd></div>`).join('')}</dl></div></div>
+  <div class="fold${G.statsOpen?' open':''}" id="livestats"><div><dl class="stats livegrid">${LIVE.filter(l=>!(S.P.W.fist&&(l[0]==='spin'||l[0]==='reach'))&&!(l[0]==='cool'&&!(Math.abs((S.P.cool==null?1:S.P.cool)-1)>1e-9||hasCooldownAug(G.run)))).map(l=>`<div id="ls-${l[0]}"${l[0]==='minis'?' hidden':''}><dt>${N[l[0]]||l[0]}</dt><dd><b>–</b>${caps[l[0]]?capTxt(run,caps[l[0]]):''}<span class="sd">${l[5]?'<em class="cb"></em>':''}<small></small></span></dd></div>`).join('')}</dl></div></div>
   ${tk.length?`<p class="tracker" id="evtrack"><b>${TX.eventsTitle||'This fight'}</b>${tk.map(k=>`<span data-ev="${k}">${(TX.eventNames||{})[k]||k} <em>0</em></span>`).join('')}</p>`:''}${tagTracker(run)}</section>`;
 }
 function fightPanel(run){return nextCard(run,'fight')+adminCard(run)+augList(run,'fight')}
@@ -1029,6 +1031,19 @@ const FRAME_VARS=(()=>{
  for(const n in map)if(typeof L[n]==='number'){v.push('--'+map[n]+':'+px(n));if(n==='sliceLeft'||n==='sliceRight')v.push('--'+map[n]+'n:'+L[n])}
  return v.join(';');
 })();
+/* Cooldown (12-11, David): an Every Xs augment's card shows its timer after your Cooldown, in the Cooldown colour, with the base value on hover. */
+let coolMemo={run:null,t:0,c:1};
+function coolNow(){const run=G.run;if(!run)return 1;if(G.phase==='fight'&&G.S&&G.S.P&&G.S.run===run)return G.S.P.cool==null?1:G.S.P.cool;
+ const now=performance.now();if(coolMemo.run!==run||now-coolMemo.t>40){let c=1;try{c=calcPlayer(run,null).cool}catch(e){}coolMemo={run,t:now,c:c==null?1:c}}return coolMemo.c}
+const cdFmt=n=>String(Math.round(n*100)/100);
+function cdMark(d,s){if(!d||!d.cdKey||!G.run)return s;const c=coolNow(),b=d.v[d.cdKey];if(typeof b!=='number'||Math.abs(c-1)<1e-9)return s;
+ const nv=cdScale(d,d.v,c)[d.cdKey],re=new RegExp('(^|[^\\d.])'+cdFmt(b).replace('.','\\.')+'s\\b');
+ return String(s).replace(re,(m,pre)=>pre+'\uE010'+cdFmt(nv)+'\uE011s')}
+function cdPaint(d,h){if(!d||!d.cdKey)return h;const c=coolNow(),tip=tpl(TX.cooldownCardTip||'Reduces the delay of recurring augments. Base {base}s, now {pct}%.',{base:cdFmt(d.v[d.cdKey]),pct:'−'+Math.round((1-c)*100)});
+ return h.replace(/\uE010([^\uE011]*)\uE011/g,(m,n)=>'<b class="kw cdv" style="color:'+(KW.Cooldown||'#c8f25a')+'" data-tip="'+esc(tip)+'">'+n+'</b>')}
+/* mentions (data): augment names in a card's text get a hover hint with that augment's card text, coloured by its rarity (Dual Holster, 12-11). */
+function mentMark(d,s){const m=(DATA.augments[d.id]||{}).mentions;if(!Array.isArray(m))return s;s=String(s);for(const id of m){const o=AUG[id];if(!o)continue;s=s.replace(new RegExp('\\b'+o.name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\b'),'\uE020'+id+'\uE022'+o.name+'\uE021')}return s}
+function mentPaint(h){return h.replace(/\uE020([^\uE022]*)\uE022([^\uE021]*)\uE021/g,(x,id,n)=>{const o=AUG[id];if(!o)return n;return'<span class="hint augref" style="color:'+(srcColor(id)||'inherit')+'" data-tip="'+esc(o.name+' ('+RAR[o.rar]+'): '+terms(augDesc(o)))+'">'+n+'</span>'})}
 function augCard(o){
  const d=AUG[o.id];if(!d)return'';
  const rn=RAR[d.rar],frame=(AS.images.cardFrames||{})[rn],owned=o.kind==='owned',x=o.tipExtra||'';
@@ -1037,7 +1052,7 @@ function augCard(o){
   <div class="ac-art"${x?` data-tip="${x}"`:''}>${icon('augments',o.id)||`<i class="ac-glyph" aria-hidden="true">${esc(d.name.charAt(0))}</i>`}${o.badge||''}</div>
   <div class="ac-plate">${o.lead||''}<div class="ac-body">
    <div class="aug-h"><b class="ac-name">${d.name}</b>${owned?`<span class="live" id="lv${o.i}"></span>`:''}</div>
-   <p class="ac-text ac-clip"${x?` data-tip-extra="${x}"`:''}>${rich(o.unc?uncDesc(d):augDesc(d)).replace(/\n+/g,'<br>')}</p>
+   <p class="ac-text ac-clip"${x?` data-tip-extra="${x}"`:''}>${mentPaint(cdPaint(d,rich(mentMark(d,cdMark(d,o.unc?uncDesc(d):augDesc(d)))))).replace(/\n+/g,'<br>')}</p>
    <div class="tags ac-clip"><span class="tg" data-tip="${esc(TX.tagTip||'')}">${rn} · ${(contractOn()&&!CONTRACT_SKIP[d.id]?[...new Set(d.tags.map(g=>g==='poison'||g==='burn'?'bleed':g))]:d.id==='vcontract'&&contractOn()?[...new Set(d.tags.map(g=>g==='poison'||g==='burn'?'bleed':g))]:d.tags).join(' · ')}</span>${o.notes||''}</div>
   </div>${o.foot||''}</div></${o.tag}>`;
 }
@@ -1215,6 +1230,10 @@ function dragGhost(row,px,py){
  const r=row.getBoundingClientRect(),wrap=document.createElement('ol'),c=row.cloneNode(true);
  c.removeAttribute('data-drag');c.querySelectorAll('[id]').forEach(n=>n.removeAttribute('id'));c.classList.remove('tilting');c.style.transform='';c.style.transformOrigin=(px-r.left)+'px '+(py-r.top)+'px';   // shrinks around the pointer over the needle
  wrap.className='augs drag-ghost';wrap.setAttribute('aria-hidden','true');wrap.style.left=r.left+'px';wrap.style.top=r.top+'px';wrap.style.width=r.width+'px';
+ /* with the capsule domes on (dome.js, David 12-11), what moves is just the capsule (dome, art or letter, socket), centred on the pointer */
+ const DC=window.DomeCfg,art=row.querySelector('.ac-art');
+ if(DC&&DC.on&&DC.dragCapsule&&art&&row.classList.contains('framed')){const a=art.getBoundingClientRect(),ax=a.left+a.width/2,ay=a.top+a.height/2;
+  wrap.classList.add('capsule');wrap.style.left=(r.left+px-ax)+'px';wrap.style.top=(r.top+py-ay)+'px';c.style.transformOrigin=(ax-r.left)+'px '+(ay-r.top)+'px'}
  wrap.appendChild(c);document.body.appendChild(wrap);return wrap}
 const refreshPreview=()=>previewFight();   // a changed loadout changes the warm-up ball too
 function endPress(){if(press){clearTimeout(press.t);press=null}}
@@ -1238,7 +1257,8 @@ document.addEventListener('pointermove',e=>{
  if(!drag||e.pointerId!==drag.id)return;
  const dx=e.clientX-drag.x0,dy=e.clientY-drag.y0;
  if(!drag.on){if(Math.hypot(dx,dy)<6)return;drag.on=true;drag.ghost=dragGhost(drag.row,drag.x0,drag.y0);drag.card=drag.ghost.firstChild;drag.card.classList.add('dragging');drag.row.classList.add('drag-src');
-  document.body.classList.add('drag-active');try{getSelection().removeAllRanges()}catch(_){}if(drag.offer!=null)document.body.classList.add('drag-offer');hideTip();if(shopview.hidden&&G.phase==='prep'){shopview.hidden=false;drag.opened=true}
+  document.body.classList.add('drag-active');try{getSelection().removeAllRanges()}catch(_){}if(drag.offer!=null)document.body.classList.add('drag-offer');audioOn();play('pick');   // picking up an augment, yours or a shop card: the soft snap (David 12-12)
+  hideTip();if(shopview.hidden&&G.phase==='prep'){shopview.hidden=false;drag.opened=true}
   const bb=$('#bagbin');if(drag.offer!=null){const o=G.run.shop.offers[drag.offer];drag.buyOk=!!o&&!o.sold&&G.run.augs.length<G.run.slots&&G.run.gold>=augCost(G.run,o.id);const so=$('.card.sockets');if(so)so.classList.toggle('buy-ok',drag.buyOk)}
   drag.bagOk=canBag(G.run)&&(drag.offer==null||G.run.gold>=augCost(G.run,G.run.shop.offers[drag.offer].id));if(bb)bb.classList.toggle('ok',drag.bagOk)}
  e.preventDefault();
@@ -1282,10 +1302,11 @@ function endDrag(e,cancel){
  if(bagEl)bagEl.classList.remove('ok','armed');{const so=$('.card.sockets');if(so)so.classList.remove('buy-ok','buy-armed')}
  if(d.on&&!cancel&&d.bag){const g0=G.run.gold;if(d.offer!=null?bagAug(G.run,d.offer):bagOwned(G.run,d.i)){noteShop(G.run,g0,'bag-aug',true);audioOn();play(d.offer!=null?'buy':'bag');refreshPreview();render();shopShake();if(G.run.gold<g0)goldPop(g0-G.run.gold);return}}   // into the bag (bought from the shop: the purchase sound)
  if(d.on&&!cancel&&d.buy&&d.offer!=null){const g0=G.run.gold;if(buyOffer(G.run,d.offer)){const n=G.run.augs.length-1;if(d.to!=null&&d.to<n)moveAugTo(G.run,n,d.to);noteShop(G.run,g0,'buy',true);audioOn();play('buy');refreshPreview();render();goldPop(g0-G.run.gold);return}}   // dropped on your augments: bought, into that socket
- if(d.offer!=null){for(const r of dragRows())r.classList.remove('drop-above','drop-below');if(d.opened)shopview.hidden=G.view==='arena';d.row.classList.remove('drag-src');return}
+ if(d.offer!=null){for(const r of dragRows())r.classList.remove('drop-above','drop-below');if(d.opened)shopview.hidden=G.view==='arena';d.row.classList.remove('drag-src');if(d.on)play('drop');return}   // a shop card let go without buying: the snap (David 12-12)
  if(d.on&&!cancel&&d.sell){const r=(bin||d.row).getBoundingClientRect();
   if(sellAug(G.run,d.i)){noteShop(G.run,G.run.gold,'sell',true);audioOn();play('sell');sellFx(r.left+r.width/2,r.top+r.height/2);refreshPreview();render();shopShake();return}}
- if(d.on&&!cancel&&d.to!=null&&moveAugTo(G.run,d.i,d.to)){audioOn();play('coin');render();return}
+ if(d.on&&!cancel&&d.to!=null&&moveAugTo(G.run,d.i,d.to)){audioOn();play('drop');render();return}   // set down in another socket (was the coin beep)
+ if(d.on)play('drop');   // set down where it was
  d.row.classList.remove('drag-src');if(bin)bin.classList.remove('armed');if(d.opened)shopview.hidden=G.view==='arena';for(const r of dragRows())r.classList.remove('drop-above','drop-below');
 }
 document.addEventListener('pointerup',e=>endDrag(e,false));
@@ -1395,6 +1416,7 @@ const LIVE=[
  ['reach',S=>S.player.ws[0]?S.player.ws[0].len:0,v=>''+Math.round(v),v=>''+Math.round(v)],
  ['armor',S=>S.player.armor,num,num],
  ['regen',S=>S.P.regen,v=>num(v)+'/s',num],
+ ['cool',S=>(1-(S.P.cool==null?1:S.P.cool))*100,v=>(v>0.5?'−':'')+Math.round(Math.abs(v))+'%',v=>Math.round(v)+'%'],   // Cooldown: shown when it is not 0 or you own an Every Xs augment
  ['minis',S=>{let n=0;for(const b of S.balls)if(b.alive&&b.mini)n++;return n},v=>Math.round(v)+'/'+(RULES.minis.safetyLimit||60),v=>''+Math.round(v)],   // Minis alive, out of the Mini limit (David, 2026-12-03)
 ];
 /* Updates the live stats. Each value shows its change since the fight began and ticks when it moves. */
@@ -1566,6 +1588,57 @@ function drawBallMarksPx(b,S){
  if(b.shieldOn){const a=Math.atan2(b.vy,b.vx),w=(S.bossDef&&S.bossDef.v.shieldArc)||1.1;pxRingFx(b.x,b.y,b.r+7,5,TH.weapons.shield,a-w,a+w,0,INK)}   // The Bulwark's shield
  if(b.boss&&b.cs==='spin'&&S.bossDef&&S.bossDef.v.gravity>0){const R=S.bossDef.v.gravityCloseRange||150;for(let i=0;i<3;i++){const q=1-((S.t*.7+i/3)%1);pxRingFx(b.x,b.y,b.r+8+(R-b.r)*q,1.5,rgba(b.col,.4*(1-q)+.08),null,null,5)}}   // The Clockwork's gravity: dotted rings drawn in toward it while it spins
 }
+/* Sidearm (12-11, David): a small pistol on your ball, aiming at the nearest enemy, kicking back when it fires. Drawing only: no hitbox.
+   Size: rules.feel.sidearm.lengthPercent of your weapon's length (Bare Fists: of the ball's radius × 2), between minLength and maxLength. */
+const GUN=Object.assign({lengthPercent:42,minLength:15,maxLength:24,turn:14,kick:4,kickSeconds:.12,gap:1},(RULES.feel||{}).sidearm||{});
+/* Phantom Barrel trails as true pixel art (12-11, David). The trail art (assets.images.effects.phantomTrail) is a tile, tile px along the trail ×
+   its height across, with rules.feel.phantomTrail.frames frames stacked downward from fresh to fading. Every cell of the arena pixel grid near a
+   trail takes the tile pixel at its distance along the projectile's path (repeating) and across it, from the frame for the trail's age: one
+   solid colour per cell, no blending. Cells are written into a small canvas (one pixel per grid cell) that is scaled up without smoothing. */
+const TRAIL_ART=Object.assign({frames:3},(RULES.feel||{}).phantomTrail||{});
+let trailTexC=null,trailBuf=null;
+function trailTex(){if(trailTexC)return trailTexC;const im=IMG['fx.phantomTrail'];if(!im||!im.naturalWidth)return null;
+ try{const c=document.createElement('canvas');c.width=im.naturalWidth;c.height=im.naturalHeight;const g=c.getContext('2d');g.drawImage(im,0,0);const n=Math.max(1,TRAIL_ART.frames|0);
+  trailTexC={w:c.width,h:Math.max(1,Math.floor(c.height/n)),n,d:new Uint32Array(g.getImageData(0,0,c.width,c.height).data.buffer.slice(0))};trailTexC.ramp=trailRamp(trailTexC.d)}catch(e){return null}return trailTexC}
+/* The trail art's own colours, brightest first: the particles step down this ramp as they fade, so they follow the art if it is repainted. */
+function trailRamp(d){const seen=new Map();for(const px of d){if((px>>>24)<128)continue;const c=px|0xff000000,r=c&255,g=c>>8&255,b=c>>16&255;seen.set(c,r*.3+g*.59+b*.11)}return[...seen.entries()].sort((a,b)=>b[1]-a[1]).map(e=>e[0])}
+function drawTrailsPx(S){const T=trailTex();if(!T||!PXL)return false;const v=S.trailV||(AUG.vgun&&AUG.vgun.v)||{},life=v.trailSeconds||1.5,GW=Math.ceil(AW/PXL),GH=Math.ceil(AH/PXL),TS=S.trails||[];
+ if(!trailBuf||trailBuf.c.width!==GW||trailBuf.c.height!==GH){const c=document.createElement('canvas');c.width=GW;c.height=GH;const g=c.getContext('2d'),id=g.createImageData(GW,GH);trailBuf={c,g,id,d:new Uint32Array(id.data.buffer)}}
+ const B=trailBuf.d,hw=T.h*PXL/2+PXL;B.fill(0);
+ for(const s of TS){const age=(S.t-s.t)/life;if(age>=1||age<0)continue;if(!reduce)trailMotes(S,s,age,T);const f=Math.min(T.n-1,Math.floor(age*T.n)),dx=s.x2-s.x1,dy=s.y2-s.y1,L=Math.hypot(dx,dy)||1,ux=dx/L,uy=dy/L;
+  const gx0=Math.max(0,Math.floor((Math.min(s.x1,s.x2)-hw)/PXL)),gx1=Math.min(GW-1,Math.floor((Math.max(s.x1,s.x2)+hw)/PXL)),gy0=Math.max(0,Math.floor((Math.min(s.y1,s.y2)-hw)/PXL)),gy1=Math.min(GH-1,Math.floor((Math.max(s.y1,s.y2)+hw)/PXL));
+  for(let gy=gy0;gy<=gy1;gy++)for(let gx=gx0;gx<=gx1;gx++){const cx=(gx+.5)*PXL-s.x1,cy=(gy+.5)*PXL-s.y1,a=cx*ux+cy*uy;if(a<-PXL*.5||a>L+PXL*.5)continue;   // a little past each end, so joints have no gaps
+   const row=Math.floor((cy*ux-cx*uy)/PXL+T.h/2);if(row<0||row>=T.h)continue;const col=((Math.floor(((s.u||0)+a)/PXL)%T.w)+T.w)%T.w,px=T.d[(f*T.h+row)*T.w+col];
+   if((px>>>24)<128)continue;B[gy*GW+gx]=px|0xff000000}}   // later (younger) segments draw over older ones
+ if(S._tp&&S._tp.length)drawMotes(S,T,B,GW,GH);
+ trailBuf.g.putImageData(trailBuf.id,0,0);ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(trailBuf.c,0,0,GW*PXL,GH*PXL);ctx.restore();return true}
+/* Trail particles (12-11, David), drawing only: single pixels on the same grid. A new trail piece throws a spark or two out sideways (bright, quick);
+   a piece that starts to fade lets a mote drift upward (dimmer, slower). Each steps down the trail art's colours to its darkest, then is gone.
+   Times are fight time (S.t), so they pause with the game. rules.feel.phantomTrail: spawnChance, spawnSpeed, spawnLife, fadeChance, fadeRise, fadeLife. */
+const TPF=Object.assign({spawnChance:.9,spawnSpeed:34,spawnLife:.4,fadeChance:.6,fadeRise:22,fadeLife:.7},TRAIL_ART);
+function trailMotes(S,s,age,T){const P=S._tp||(S._tp=[]);if(P.length>500)return;const f0=(T.n-1)/T.n;
+ const at=()=>{const q=Math.random();return[s.x1+(s.x2-s.x1)*q,s.y1+(s.y2-s.y1)*q]},L=Math.hypot(s.x2-s.x1,s.y2-s.y1)||1,nx=-(s.y2-s.y1)/L,ny=(s.x2-s.x1)/L;
+ if(!s._sp){s._sp=1;const n=(Math.random()<TPF.spawnChance?1:0)+(Math.random()<TPF.spawnChance*.4?1:0);for(let i=0;i<n;i++){const[x,y]=at(),side=Math.random()<.5?-1:1,sp=TPF.spawnSpeed*(.6+Math.random()*.8);
+  P.push({x,y,vx:nx*side*sp+(Math.random()-.5)*12,vy:ny*side*sp+(Math.random()-.5)*12,t0:S.t,life:TPF.spawnLife*(.7+Math.random()*.6),r0:0,big:Math.random()<.5})}}
+ if(!s._fd&&age>=f0){s._fd=1;if(Math.random()<TPF.fadeChance){const[x,y]=at();P.push({x,y,vx:(Math.random()-.5)*10,vy:-TPF.fadeRise*(.6+Math.random()*.8),t0:S.t,life:TPF.fadeLife*(.7+Math.random()*.6),r0:Math.min(2,(T.ramp||[]).length-1),big:false})}}}
+function drawMotes(S,T,B,GW,GH){const P=S._tp,R=T.ramp&&T.ramp.length?T.ramp:[0xffffe4ef,0xffff8cb4,0xffc84c7a,0xff802a4a];let k=0;
+ for(const p of P){const u=(S.t-p.t0)/p.life;if(u>=1||u<0)continue;P[k++]=p;const e=1-Math.pow(1-u,2),x=p.x+p.vx*p.life*e,y=p.y+p.vy*p.life*e;   // eases out: quick at first, settling
+  const ci=Math.min(R.length-1,p.r0+Math.floor(u*(R.length-p.r0))),gx=Math.floor(x/PXL),gy=Math.floor(y/PXL),c=R[ci];
+  const put=(X,Y)=>{if(X>=0&&Y>=0&&X<GW&&Y<GH)B[Y*GW+X]=c};put(gx,gy);if(p.big&&u<.35){put(gx+1,gy);put(gx-1,gy);put(gx,gy+1);put(gx,gy-1)}}   // fresh sparks start as a small plus
+ P.length=k}
+/* Smooth fallback (pixel art off, or no trail art): a fading ribbon in the Void colour. */
+function drawTrails(S){if(drawTrailsPx(S))return;const v=(S.trailV||(AUG.vgun&&AUG.vgun.v)||{}),life=v.trailSeconds||1.5,col=KW.Void||'#c39bff';ctx.save();ctx.lineCap='round';
+ for(const g of S.trails){const a=clamp(1-(S.t-g.t)/life,0,1);if(a<=0)continue;ctx.globalAlpha=a*.35;ctx.strokeStyle=col;ctx.lineWidth=v.trailWidth||10;ctx.beginPath();ctx.moveTo(g.x1,g.y1);ctx.lineTo(g.x2,g.y2);ctx.stroke();
+  ctx.globalAlpha=a*.8;ctx.lineWidth=2;ctx.strokeStyle='#efe4ff';ctx.stroke()}ctx.restore()}
+function drawSidearm(b,S,dt){const g=b.gun,im=IMG['weapon.sidearm'];if(!g||!im||S.t-g.on>.5)return;
+ let tg=null,bd=1e18;for(const e of S.balls)if(e.alive&&e.team!==b.team&&!e.pin){const d=(e.x-b.x)*(e.x-b.x)+(e.y-b.y)*(e.y-b.y);if(d<bd){bd=d;tg=e}}
+ const want=tg?Math.atan2(tg.y-b.y,tg.x-b.x):(g.va==null?g.ang:g.va);if(g.va==null)g.va=want;
+ let d=want-g.va;d=Math.atan2(Math.sin(d),Math.cos(d));g.va+=d*Math.min(1,(dt||0)*GUN.turn);
+ const w0=b.ws&&b.ws[0],L=clamp((w0?w0.len:b.r*2)*GUN.lengthPercent/100,GUN.minLength,GUN.maxLength),h=L*im.height/im.width,k=S.t-g.t<GUN.kickSeconds?GUN.kick*(1-(S.t-g.t)/GUN.kickSeconds):0;
+ ctx.save();
+ if(BL.weaponShadow&&BL.shadow){const Ld=sampleLight(b).dir,kk=viewK||cv.width/AW,o=(BL.weaponShadowOffset||5)*kk;ctx.shadowColor=rgba('#000000',BL.shadowOpacity);ctx.shadowBlur=0;ctx.shadowOffsetX=-Ld.x*o;ctx.shadowOffsetY=-Ld.y*o}
+ ctx.translate(b.x,b.y);ctx.rotate(g.va);if(Math.cos(g.va)<0)ctx.scale(1,-1);   // grip hangs down whichever way it aims
+ const n=g.n||(G.S&&G.S.P&&G.S.P.sideGuns)||1,sp=(G.S&&G.S.P&&G.S.P.sideSpread)||7;for(let q=0;q<n;q++){const off=n>1?(q-(n-1)/2)*2*sp:0;ctx.drawImage(im,b.r+GUN.gap-k,-h*.37+(Math.cos(g.va)<0?-off:off),L,h)}ctx.restore()}   // Dual Holster: pistols side by side
 function drawWeapon(b,w){
  ctx.save();
  if(w.mult>1){ctx.shadowColor=TH.page.gold;ctx.shadowBlur=10}   // a braced Lancer's spear glows
@@ -1931,10 +2004,11 @@ function draw(dt){
   const sa=.45*(1-.55*z/H),sr=b.r*(1-.35*z/H);if(PXL)pxDiscFx(b.x,b.y+b.r*.55,sr,rgba('#000000',sa));else{ctx.fillStyle=rgba('#000000',sa);ctx.beginPath();ctx.ellipse(b.x,b.y+b.r*.55,sr,sr*.45,0,0,TAU);ctx.fill()}
   lifted.push([b,b.y,b.r]);b.y-=z;b.r*=1+JUMP.grow*z/H}
  for(const b of S.balls)if(b.alive)b._sh=ballShape(b,dt);
+ if((S.trails&&S.trails.length)||(S._tp&&S._tp.length))drawTrails(S);   // Phantom Barrel trails (and their particles) lie on the floor, under shadows and balls
  if(PXL)pixelPass(S,dt);   // shadows and ball bodies as hard-edged pixel art
  else{drawShadows(S,ctx);for(const o of bumperBalls(S)){drawBody(o,0,ctx,o._sh);ctx.save();if(o._sh){ctx.translate(o.x,o.y);ctx.rotate(o._sh.a);ctx.scale(o._sh.sx,o._sh.sy);ctx.rotate(-o._sh.a);ctx.translate(-o.x,-o.y)}ctx.beginPath();ctx.arc(o.x,o.y,o.r*.48,0,TAU);ctx.fillStyle=o.lit>0?'#fff6c8':BUMP.cap;ctx.fill();ctx.restore()}   // bumpers under the balls
   for(const b of S.balls)if(b.alive&&!IMG['ball.'+b.kind])drawBody(b,dt,ctx,b._sh)}
- for(const b of S.balls){if(!b.alive)continue;drawTop(b,S);for(const w of b.ws)drawWeapon(b,w)}
+ for(const b of S.balls){if(!b.alive)continue;drawTop(b,S);for(const w of b.ws)drawWeapon(b,w);if(b.gun)drawSidearm(b,S,dt)}
  for(const[b,y,r]of lifted){b.y=y;b.r=r}
  for(const p of S.projs){const im=IMG[p.team===0?'proj.player':'proj.enemy'];ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.ang||0);
   if(p.bolt){const c=TH.weapons.lightning||TH.effects.lightning||'#ffe66d';ctx.lineJoin='round';ctx.beginPath();ctx.moveTo(-12,-3);ctx.lineTo(-4,2);ctx.lineTo(0,-2);ctx.lineTo(8,3);ctx.lineTo(12,0);
@@ -1994,9 +2068,9 @@ function liveDom(){
  {const ev=$('#evtrack');if(ev){const C=S.count||{},v={hits:C.hits||0,bounces:C.bounces||0,crits:C.crits||0,collisions:(C.collisions||0)+(C.enemyCollisions||0),kills:C.kills||0},top=Math.max(...Object.values(v));
   for(const sp of ev.querySelectorAll('[data-ev]')){const k=sp.dataset.ev,em=sp.querySelector('em');if(em.textContent!==''+v[k])em.textContent=v[k];sp.classList.toggle('top',v[k]===top&&top>0)}}}   // event counts for Singularity, Eight-Ball Rack, Kinetic Battery
  if(G.phase!=='fight')return;
- (run.void||[]).forEach((id,k)=>{const d=AUG[id],lv=document.getElementById('lvv'+k);if(lv&&d&&d.live){const s=d.live(srcState(run,'void:'+id),S,d.v)||'';if(lv.textContent!==s)lv.textContent=s}});
+ (run.void||[]).forEach((id,k)=>{const d=AUG[id],lv=document.getElementById('lvv'+k);if(lv&&d&&d.live){const s=d.live(srcState(run,'void:'+id),S,cdV(S,d,d.v))||'';if(lv.textContent!==s)lv.textContent=s}});
  run.augs.forEach((a,i)=>{const el=document.getElementById('aug'+i);if(!el)return;if(S.off)el.classList.toggle('off',S.off.has(a));el.classList.toggle('on',S.pulses[i]!=null&&S.t-S.pulses[i]<.3);
-  const sh=a.id==='mirror'&&a.sh&&AUG[a.sh.id]?a.sh:null,d=AUG[sh?sh.id:a.id],lv=document.getElementById('lv'+i);if(lv&&d&&d.live){const s=d.live(sh||a,S,augV(sh?run.augs[i+1]:a,d))||'';if(lv.textContent!==s)lv.textContent=s}});
+  const sh=a.id==='mirror'&&a.sh&&AUG[a.sh.id]?a.sh:null,d=AUG[sh?sh.id:a.id],lv=document.getElementById('lv'+i);if(lv&&d&&d.live){const s=d.live(sh||a,S,cdV(S,d,augV(sh?run.augs[i+1]:a,d)))||'';if(lv.textContent!==s)lv.textContent=s}});
 }
 
 /* ---------- 7. main loop ---------- */

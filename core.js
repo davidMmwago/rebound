@@ -875,7 +875,21 @@ const AUG_CODE={
    launch(S,t);S.balls.push(t);S.twins.push(t);fx(S,{k:'ring',x:t.x,y:t.y,r:t.r+16,col:DATA.theme.page.gold});
    asHalf(S,t,()=>fire(S,'onStart',null));return true}},
  // shot
- sidearm:{onTick(a,S,dt,v){a.f.t=(a.f.t||0)+dt;if(a.f.t>=v.interval){a.f.t=0;const p=S.player,e=nearestEnemy(S);if(e){shoot(S,p,Math.atan2(e.y-p.y,e.x-p.x),v.powerPercent/100,false,1);return true}}}},
+ sidearm:{onTick(a,S,dt,v){const p=S.player,g=p.gun||(p.gun={t:-9,ang:0,on:0});g.on=S.t;   // p.gun: the pistol drawn on your ball (ui.js drawSidearm; no hitbox)
+  a.f.t=(a.f.t||0)+dt*rapidOn(S);if(a.f.t>=v.interval){a.f.t=0;const e=nearestEnemy(S);if(e){const an=Math.atan2(e.y-p.y,e.x-p.x),n=S.P.sideGuns||1;g.t=S.t;g.ang=an;g.n=n;snd(S,'sidearm');for(let k=0;k<n;k++)shoot(S,p,an,v.powerPercent/100,false,1,{quiet:true,side:n>1?(k-(n-1)/2)*2*(S.P.sideSpread||7):0});return true}}},   // Dual Holster: one pellet per pistol, side by side
+  live:(a,S,v)=>f1(Math.max(0,Math.ceil((v.interval-(a.f.t||0))*10)/10))+'s'},
+ trigger:{onTick(a,S,dt,v){a.f.t=(a.f.t==null?v.interval:a.f.t)+dt;if(a.f.t>=v.interval){a.f.t=0;S.rapidX=S.rapidT>S.t?Math.max(S.rapidX||1,v.rate):v.rate;S.rapidT=Math.max(S.rapidT||0,S.t+v.seconds);return true}},   // Trigger Happy: Bow shots and Sidearm fire ×rate as fast
+  live:(a,S,v)=>S.rapidT>S.t?DATA.text.active||'On':f1(Math.ceil((v.interval-(a.f.t||0))*10)/10)+'s'},
+ blastcap:{onTick(a,S,dt,v){a.f.t=(a.f.t==null?v.interval:a.f.t)+dt;if(a.f.t>=v.interval){a.f.t=0;const on=S.blastT>S.t;S.blastF=on?Math.max(S.blastF,v.powerPercent/100):v.powerPercent/100;S.blastR=on?Math.max(S.blastR,v.radius):v.radius;S.blastT=Math.max(S.blastT||0,S.t+v.seconds);return true}},   // Blast Caps: projectile hits explode (step: projectile hits)
+  live:(a,S,v)=>S.blastT>S.t?DATA.text.active||'On':f1(Math.ceil((v.interval-(a.f.t||0))*10)/10)+'s'},
+ hourglass:{stats(a,S,P,v){P.cdX*=Math.max(0,1-v.percent/100)}},
+ holster:{reward(t,S,P,v){P.sideGuns=Math.max(P.sideGuns||1,v.guns);P.sideSpread=v.spread},   // Dual Holster: Sidearm fires from v.guns pistols
+  stats(a,S,P,v){const run=S.run;if(run&&!(run.questsDone&&run.questsDone.holster)&&(run.void||[]).includes('vgun')&&run.augs.some(x=>x.id==='sidearm'))(run.questsDone||(run.questsDone={})).holster=1;   // done as soon as you own all three
+   if(run&&run.questsDone&&run.questsDone.holster){if(a&&typeof a==='object')a.qd=1;AUG.holster.reward(a,S,P,v)}},
+  info:a=>a&&a.qd?DATA.text.questDone||'Quest complete':''},
+ vgun:{stats(a,S,P,v){P.noWeapon=1;P.blades=0;P.projPow=v.powerPercent/100},   // Phantom Barrel: no weapons, projectiles hit for powerPercent% Power
+  onTick(a,S,dt,v){a.f.t=(a.f.t==null?v.interval:a.f.t)+dt;if(a.f.t>=v.interval){a.f.t=0;S.trailT=S.t+v.seconds;S.trailV=v;return true}},
+  live:(a,S,v)=>S.trailT>S.t?DATA.text.active||'On':f1(Math.ceil((v.interval-(a.f.t||0))*10)/10)+'s'},
  rico:{stats(a,S,P,v){P.projBounce+=v.bounces}},
  skewer:{stats(a,S,P){P.pierceShots=(P.pierceShots||0)+1}},   // Skewer: your projectiles Pierce
  multi:{stats(a,S,P,v){P.projExtra+=v.count}},
@@ -1096,14 +1110,14 @@ function useCutter(run,i,k){const b=run.bag&&run.bag[i],a=run.augs[k];if(!b||b.i
 const AUG={};
 for(const id of dkeys(DATA.augments)){const d=DATA.augments[id];
  if(!AUG_CODE[id])CORE_PROBLEMS.push('augments.'+id+' is in game-data.json but has no code in core.js (AUG_CODE). A new augment needs code as well as data.');
- AUG[id]=Object.assign({id,name:d.name,rar:Math.max(0,RAR.indexOf(d.rarity)),tags:d.tags||[],desc:tpl(d.text,d.values),v:d.values||{}},AUG_CODE[id]||{});
+ AUG[id]=Object.assign({id,name:d.name,rar:Math.max(0,RAR.indexOf(d.rarity)),tags:d.tags||[],desc:tpl(d.text,d.values),v:d.values||{},cdKey:d.cooldown||null},AUG_CODE[id]||{});   // cdKey: the value that is a Cooldown (Every Xs)
  wVariants(AUG[id],d,d.values||{});   /* name and card text while playing that weapon */
  if(d.cap&&Array.isArray(d.cap.keys)){AUG[id].capKeys=d.cap.keys.slice();AUG[id].capText=tpl(d.cap.text,d.values);capVariants(AUG[id],d.cap,d.values||{});const u=Object.assign({},AUG[id].v),lim=d.cap.limit||null;for(const k of d.cap.keys)u[k]=lim&&lim[k]!=null?lim[k]:UNCAP_BIG;AUG[id].vU=u;if(lim)AUG[id].capTextU=tpl(d.cap.text,Object.assign({},d.values,lim));if(d.cap.textU!=null)AUG[id].capTextU=tpl(d.cap.textU,d.values)}   // cap.limit: a cut cap rises to this instead of vanishing (Mini Me: frame rate)   // Bolt Cutter: values with the caps lifted
 if(SHOW_MULT[id])AUG[id].showMult=SHOW_MULT[id];if(SHOW_POW[id])AUG[id].showPow=SHOW_POW[id];if(SHOW_CRIT[id])AUG[id].showCrit=SHOW_CRIT[id]}
 
 const TUNE={},TUNE_IDS=['hp','pow','spd','spin','reach','armor','crit','regen','knock','impact','mini'];
 /* The eleven fixed ids, then any cap tune-ups (an entry with "cap": spd, spin, blades, volley or armor). */
-for(const k of Object.keys(DATA.tuneUps))if(k[0]!=='_'&&!TUNE_IDS.includes(k)&&DATA.tuneUps[k]&&(CAP_KEYS.includes(DATA.tuneUps[k].cap)||k==='blade'||k==='size'||k==='slot'))TUNE_IDS.push(k);   // 'slot': Expansion Pack, +amount sockets now   // 'blade': +1 weapon per purchase
+for(const k of Object.keys(DATA.tuneUps))if(k[0]!=='_'&&!TUNE_IDS.includes(k)&&DATA.tuneUps[k]&&(CAP_KEYS.includes(DATA.tuneUps[k].cap)||k==='blade'||k==='size'||k==='slot'||k==='cd'))TUNE_IDS.push(k);   // 'cd': Hairspring, -% Cooldowns   // 'slot': Expansion Pack, +amount sockets now   // 'blade': +1 weapon per purchase
 for(const k of TUNE_IDS){const d=DATA.tuneUps[k];TUNE[k]=wVariants({name:d.name,desc:tpl(d.text,{amount:d.amount}),tip:d.tip==null?null:d.tip,amount:d.amount,weight:d.weight==null?1:d.weight,cap:d.cap||null,cost:d.cost,costStep:d.costStep,costGrowth:d.costGrowth||0},d,{amount:d.amount})}   // weight: how often it shows up in the shop (1 = normal)
 /* Trophy behaviour by id. Trophies are a source (section 4): they can use any hook an augment can, with the same signature, and run before
    every augment. stats(t,S,P,v) runs when the player's stats are worked out. Rule changes (weak, coupon...) are checked by id where they apply. */
@@ -1190,7 +1204,8 @@ const VOID_RAR=DATA.rarities.findIndex(r=>r.void);
 const isVoid=id=>!!AUG[id]&&AUG[id].rar===VOID_RAR;
 const echoKeep=run=>run&&run.void&&run.void.includes('vecho')&&AUG.vecho?AUG.vecho.v.keep:0;
 addSourceKind({kind:'void',stage:'late',list:run=>(run.void||[]).filter(id=>AUG[id]).map(id=>({def:AUG[id],st:srcState(run,'void:'+id),v:AUG[id].v}))});
-function voidPool(run){return Object.keys(AUG).filter(k=>isVoid(k)&&!(run.void||[]).includes(k)&&fits(run,DATA.augments[k]))}
+function voidPool(run){return Object.keys(AUG).filter(k=>isVoid(k)&&!(run.void||[]).includes(k)&&fits(run,DATA.augments[k])&&needsAugOk(run,DATA.augments[k]))}
+const needsAugOk=(run,d)=>!(d&&Array.isArray(d.needsAug)&&d.needsAug.length)||d.needsAug.some(id=>run.augs.some(a=>a.id===id));   // needsAug: only offered while you own one of these (Phantom Barrel: Sidearm)
 /* Using a Crystal Ball from the bag (index i): it is used up and the Night Market opens with up to 'offers' random Void augments (run.market). */
 function openMarket(run,i){const b=run.bag&&run.bag[i];if(!b||b.id!=='crystal'||run.market)return false;const pool=voidPool(run);if(!pool.length)return false;
  run.bag.splice(i,1);const n=Math.min(pool.length,(ITEM.crystal&&ITEM.crystal.v.offers)||4),m=[];while(m.length<n){const k=pick(run,pool.filter(x=>!m.includes(x)));m.push(k)}run.market=m;return true}
@@ -1202,6 +1217,16 @@ addSourceKind({kind:'trophy',stage:'early',list:run=>run.trophies.filter(id=>TRO
 function sourceLists(run){const L={early:[],late:[]};for(const k of SOURCE_KINDS)for(const e of k.list(run))L[k.stage==='late'?'late':'early'].push(e);return L}
 /* Calls one hook on every source in order. S.cur is the definition whose hook is running, so a hit it causes knows where it came from (tags, below).
    Mirror Ball borrows the hooks of the augment below it. */
+/* Cooldown (12-11, David): every augment with "cooldown" in its data (an Every Xs timer) waits that many seconds × P.cool.
+   P.cdr: stat boosts (Hairspring), added up and capped at rules.player.cooldownCapPercent. P.cdX: multipliers after the cap (Hourglass).
+   cdV gives a hook the values with the timer scaled (cached per Cooldown); the card text and live countdown use the same numbers. */
+function coolFrom(P){const cap=(RULES.player.cooldownCapPercent==null?60:RULES.player.cooldownCapPercent)/100;return Math.max(0,(1-Math.min(cap,Math.max(0,P.cdr||0)))*(P.cdX==null?1:P.cdX))}
+const cdMin=()=>RULES.player.cooldownMinSeconds==null?.2:RULES.player.cooldownMinSeconds;
+function cdScale(def,v,c){if(!def||!def.cdKey||c==null||Math.abs(c-1)<1e-9||!v||typeof v[def.cdKey]!=='number')return v;
+ let m=v._cdm;if(!m){m=new Map();Object.defineProperty(v,'_cdm',{value:m,enumerable:false})}
+ let o=m.get(c);if(!o){o=Object.assign({},v);o[def.cdKey]=Math.max(cdMin(),v[def.cdKey]*c);if(m.size>32)m.clear();m.set(c,o)}return o}
+const cdV=(S,def,v)=>cdScale(def,v,S&&S.P?S.P.cool:null);
+function hasCooldownAug(run){return run.augs.some(a=>AUG[a.id]&&AUG[a.id].cdKey)||(run.void||[]).some(id=>AUG[id]&&AUG[id].cdKey)}
 function fire(S,hook,x){
  const L=S.src||(S.src=sourceLists(S.run)),prev=S.cur;
  const track=(hook==='stats'||hook==='statsFinal'||hook==='preHit'||hook==='onHit')&&x&&x.inc,st_=hook==='stats'||hook==='statsFinal';
@@ -1218,7 +1243,7 @@ function fire(S,hook,x){
   if(track){const e1=boostEff(x,st_);if(e0>0&&e1>e0*1.0001)(x.bst||(x.bst=[])).push([key,e1/e0])}
   if(ok&&S.trig)S.trig[key]=(S.trig[key]||0)+1;return ok};
  const half=S.player&&S.player.st,tw=S.player&&S.player.twin;   // a Mitosis twin uses its own augment copies, and trophies and items are not doubled
- if(!tw)for(const e of L.early){const fn=e.def[hook];if(fn)call(e.def.id,e.def,fn,e.st,e.v)}
+ if(!tw)for(const e of L.early){const fn=e.def[hook];if(fn)call(e.def.id,e.def,fn,e.st,cdV(S,e.def,e.v))}
  const augs=S.run.augs,echo=echoKeep(S.run);
  for(let i=0;i<augs.length;i++){if(echo&&i>=echo)continue;   // Echoing Void
   if(isOff(S,augs[i]))continue;let a=half&&half[i]?half[i]:augs[i];
@@ -1227,10 +1252,10 @@ function fire(S,hook,x){
   if(augs[i].id==='mirror'){const nb=augs[i+1];if(!nb||nb.id==='mirror'||isOff(S,nb)||!AUG[nb.id])continue;def=AUG[nb.id];if(!a.sh||a.sh.id!==nb.id)a.sh={id:nb.id,n:0,f:{}};a=a.sh}
   const fn=def[hook];if(!fn)continue;
   const rep_=(i>0&&augs[i-1].id==='resonator'&&!isOff(S,augs[i-1])?2:1)*(echo?(AUG.vecho.v.times||2):1);   // Resonator: the augment below it triggers twice; Echoing Void repeats the kept sockets
-  const key=augs[i].id==='mirror'?'mirror':def.id,vv=augV(augs[i].id==='mirror'?augs[i+1]:augs[i],def);   // Bolt Cutter: a Mirror Ball copy is uncapped when the augment it copies is
+  const key=augs[i].id==='mirror'?'mirror':def.id,vv=cdV(S,def,augV(augs[i].id==='mirror'?augs[i+1]:augs[i],def));   // Cooldown scales Every Xs timers   // Bolt Cutter: a Mirror Ball copy is uncapped when the augment it copies is
   for(let r=0;r<rep_;r++){if(call(r?'resonator':key,def,fn,a,vv)&&S.pulses){S.pulses[i]=S.t||0;if(r)S.pulses[i-1]=S.t||0}}
  }
- if(!tw)for(const e of L.late){const fn=e.def[hook];if(fn)call(e.def.id,e.def,fn,e.st,e.v)}
+ if(!tw)for(const e of L.late){const fn=e.def[hook];if(fn)call(e.def.id,e.def,fn,e.st,cdV(S,e.def,e.v))}
  S.cur=prev;
 }
 /* Per-hit and in-fight stats, for the damage breakdown. layerVal: a hit's Power or Mult with its pending layers. Every hook call outside 'stats' notes
@@ -1244,7 +1269,7 @@ function dynClose(S,key,f){S.dynStack.pop();const par=S.dynStack[S.dynStack.leng
   const R=S.dynStat[key]||(S.dynStat[key]={}),q=R[d[0]]||(R[d[0]]={tot:0,peak:0});q.tot+=own;if(q.tot>q.peak)q.peak=q.tot})}
 /* Stats added, for the damage breakdown: each stats hook's change to the player's stats, by source id (P.log). Plain changes are logged as amounts,
    inc() as +%, more() as ×. */
-const LOG_KEYS=['hp','pow','mult','crit','critMult','spd','spin','reach','armor','regen','kb','impact','blades','size','projExtra','projBounce','bounceX','rampX','poisonX','burnX','frozenX'],LOG_RATIO=new Set(['rampX','poisonX','burnX','frozenX']);   // ratio keys are logged as ×
+const LOG_KEYS=['cdr','cdX','hp','pow','mult','crit','critMult','spd','spin','reach','armor','regen','kb','impact','blades','size','projExtra','projBounce','bounceX','rampX','poisonX','burnX','frozenX'],LOG_RATIO=new Set(['cdX','rampX','poisonX','burnX','frozenX']);   // ratio keys are logged as ×
 function statSnap(P){const o={};for(const k of LOG_KEYS)o[k]=P[k];o.inc=Object.assign({},P.inc);o.more=Object.assign({},P.more);return o}
 function statDiff(P,key,s){const L=P.log[key]||(P.log[key]={});
  for(const k of LOG_KEYS){if(LOG_RATIO.has(k)){if(s[k]&&Math.abs(P[k]/s[k]-1)>1e-9)L['more.'+k]=(L['more.'+k]==null?1:L['more.'+k])*P[k]/s[k];continue}const d=P[k]-s[k];if(Math.abs(d)>1e-9)L[k]=(L[k]||0)+d}
@@ -1298,7 +1323,7 @@ function bonusSpinLost(S,P,left){const L=P.spinBonusW;if(!L||!L.length)return;co
 function calcPlayer(run,S){
  const W=WEAPONS[run.weapon],t=run.tune,pr=RULES.player;
  const P={W,hp:pr.baseHp+TUNE.hp.amount*t.hp+bossHp(run),pow:W.pow+TUNE.pow.amount*t.pow,mult:1,spd:W.spd*(1+TUNE.spd.amount/100*t.spd),spin:W.spin*(1+TUNE.spin.amount/100*t.spin),reach:W.reach*(1+TUNE.reach.amount/100*t.reach),size:pr.radius*(1+(TUNE.size?TUNE.size.amount/100*(t.size||0):0)),armor:TUNE.armor.amount*t.armor,
-  crit:pr.critChancePercent/100+TUNE.crit.amount/100*t.crit,critMult:pr.critMult,regen:TUNE.regen.amount*t.regen,blades:W.blades+(TUNE.blade&&!W.fist?TUNE.blade.amount*(t.blade||0):0),bounceX:1,rampX:1,projBounce:0,projExtra:0,poisonX:1,burnX:1,burnDecay:1,cat:null,kb:W.kb*(1+TUNE.knock.amount/100*(t.knock||0)),impact:(RULES.player.impact||0)+W.impact+TUNE.impact.amount*(t.impact||0),frozenX:1,rampAdd:{},burnGrow:0,domino:null,sweep:0,miniHpX:1,miniDmgX:1,miniArmor:0,miniRegen:0,hurtInv:0,miniSpd:0,miniKb:0,miniProc:0};
+  crit:pr.critChancePercent/100+TUNE.crit.amount/100*t.crit,critMult:pr.critMult,regen:TUNE.regen.amount*t.regen,blades:W.blades+(TUNE.blade&&!W.fist?TUNE.blade.amount*(t.blade||0):0),bounceX:1,rampX:1,projBounce:0,projExtra:0,poisonX:1,burnX:1,burnDecay:1,cat:null,kb:W.kb*(1+TUNE.knock.amount/100*(t.knock||0)),impact:(RULES.player.impact||0)+W.impact+TUNE.impact.amount*(t.impact||0),frozenX:1,rampAdd:{},burnGrow:0,domino:null,sweep:0,miniHpX:1,miniDmgX:1,miniArmor:0,miniRegen:0,hurtInv:0,miniSpd:0,miniKb:0,miniProc:0,cdr:TUNE.cd?TUNE.cd.amount/100*(t.cd||0):0,cdX:1};
  P.inc={};P.more={};P.log={};
  if(W.fist&&t.knock)P.inc.impact=TUNE.knock.amount/100*t.knock;   // Bare Fists: Counterweight adds +% Impact (Knockback is Impact there)
  fire(S||{run,disabled:null},'stats',P);   // trophies and other early sources first, then augments top to bottom
@@ -1313,6 +1338,7 @@ function calcPlayer(run,S){
  P.over={spd:Math.max(0,P.spd-cS),spin:Math.max(0,P.spin-cR),blades:Math.max(0,P.blades-cB)};
  P.hp=Math.max(1,Math.round(P.hp));P.spin=Math.min(P.spin,cR);P.spd=Math.min(P.spd,cS);P.blades=Math.min(P.blades,cB);if(P.bladesPastCap)P.blades=Math.min((RULES.uncapped||{}).blades||16,Math.round(P.blades*P.bladesPastCap));   // Twin Kit: past the cap
  P.bounceX=Math.max(1,Math.round(P.bounceX));
+ P.cool=coolFrom(P);   // Cooldown: × on every Every Xs timer
  return P;
 }
 
@@ -1379,8 +1405,8 @@ function shoot(S,from,ang,f,main,vol,o){   // o (Bow arrows): {spdX: speed multi
  if(want>n)count(S,'overflowShots',want-n);count(S,'shots',n);
  for(let i=0;i<n;i++){const a=ang+(i-(n-1)/2)*PR.spread,c=Math.cos(a),s=Math.sin(a);
   const sx=-Math.sin(ang)*(o.side||0),sy=Math.cos(ang)*(o.side||0);   // a side-by-side bow's arrows start from its side
-  S.projs.push({from,bow:o.bow||null,half:halfOf(from),x:from.x+c*(from.r+6)+sx,y:from.y+s*(from.r+6)+sy,vx:c*PR.playerSpeed*(o.spdX||1),vy:s*PR.playerSpeed*(o.spdX||1),r:4,team:0,f,main,bn:P.projBounce,life:PR.lifetime,ang:a,arrow:!!o.arrow,kb:o.kb||0,d:0})}
- snd(S,'shot');
+  S.projs.push({trail:S.trailT>S.t&&!(from&&from.miniYou)?1:0,from,bow:o.bow||null,half:halfOf(from),x:from.x+c*(from.r+6)+sx,y:from.y+s*(from.r+6)+sy,vx:c*PR.playerSpeed*(o.spdX||1),vy:s*PR.playerSpeed*(o.spdX||1),r:4,team:0,f,main,bn:P.projBounce,life:PR.lifetime,ang:a,arrow:!!o.arrow,kb:o.kb||0,d:0})}
+ if(!o.quiet)snd(S,'shot');   // Sidearm plays its own fire sound
 }
 /* Domino Effect: a projectile that kills flies on to the nearest enemy with more damage (p.f grows), as many times as it keeps killing.
    Each link shows "Chain xn"; long chains play impact frames; the run's longest chain is kept on the card. */
@@ -1424,6 +1450,16 @@ function addBurn(S,t,n){if(S.P&&S.P.contract&&t.team===1){addBleed(S,t,n);return
 function heal(S,b,amt,quiet){if(!b.alive||amt<=0||b.noHeal)return;if(b.blood)bloodSync(b);if(S.noHealAll&&b.team===0)return;   // The Samurai
  if(S.P&&S.P.noHeal&&(b.player||b.twin))return;   // Abyssal Plate (a comment had swallowed this check)
 const h=Math.min(amt,b.maxhp-b.hp);if(h<=0)return;b.hp+=h;if(b.blood)b._bh=b.hp;if(!quiet&&h>=1)text(S,b.x,b.y-b.r,h,'heal')}
+/* Phantom Barrel trails: S.trails holds segments {x1,y1,x2,y2,t} dropped behind your projectiles while the window is on. An enemy touching one
+   takes trailPercent% Power as an effect hit credited to Phantom Barrel, once per trailCooldown seconds. */
+function trailDrop(S,p){const T=S.trails||(S.trails=[]);if(p.tx==null){p.tx=p.x;p.ty=p.y;return}const d=Math.hypot(p.x-p.tx,p.y-p.ty);if(d<12)return;if(T.length<600)T.push({x1:p.tx,y1:p.ty,x2:p.x,y2:p.y,t:S.t,u:p.tu||0});p.tu=(p.tu||0)+d;p.tx=p.x;p.ty=p.y}   // u: distance along this projectile's path (the trail art repeats along it)
+function trailTick(S){const v=S.trailV||AUG.vgun.v,T=S.trails,life=v.trailSeconds||1.5;let k=0;for(const g of T)if(S.t-g.t<life)T[k++]=g;T.length=k;if(!k||S.preview)return;
+ for(const e of enemies(S)){if(!e.alive||(e.trailCd||0)>S.t)continue;for(const g of T){if(dSegPt([g.x1,g.y1,g.x2,g.y2],e.x,e.y)<e.r+(v.trailWidth||10)/2){e.trailCd=S.t+(v.trailCooldown||.4);
+  const pc=S.cur,pk=S.curKey;S.cur=AUG.vgun;S.curKey='vgun';playerHit(S,e,'aoe',v.trailPercent/100);if(S.trig)S.trig.vgun=(S.trig.vgun||0)+1;S.cur=pc;S.curKey=pk;if(S.vis)fx(S,{k:'spark',x:e.x,y:e.y});break}}if(S.done)return}}
+const rapidOn=S=>S.rapidT>S.t?(S.rapidX||1):1;   // Trigger Happy: how many times as fast your projectiles fire right now
+/* Blast Caps: one of your projectiles hit something while it is on. The blast is an effect hit credited to Blast Caps. */
+function projBlast(S,x,y){if(!(S.blastT>S.t)||!(S.blastF>0))return;const pc=S.cur,pk=S.curKey;S.cur=AUG.blastcap;S.curKey='blastcap';
+ wave(S,x,y,S.blastR||70,S.blastF,(DATA.theme.effects&&DATA.theme.effects.blast)||'#ffb347');if(S.trig)S.trig.blastcap=(S.trig.blastcap||0)+1;S.cur=pc;S.curKey=pk}
 function wave(S,x,y,r,f,col){fx(S,{k:'ring',x,y,r,col});snd(S,'boom');for(const e of enemies(S))if(Math.hypot(e.x-x,e.y-y)<r+e.r)playerHit(S,e,'aoe',f)}
 /* Pushes ball t away from a point. Size (mass) and Max HP both resist. Enemy HP is compared with its tier's scaling, so a Brute resists more than a
    Grunt at every tier instead of everything becoming immune late; the player's side uses plain Max HP. rules.knockback holds the numbers. */
@@ -1650,7 +1686,7 @@ function step(S,dt){
    if(w.type==='bow'){
     const tg=nearestFoe(S,b);
     if(tg){let d=Math.atan2(tg.y-b.y,tg.x-b.x)-w.ang;d=Math.atan2(Math.sin(d),Math.cos(d));const mx=Math.max(1.5,w.spin)*1.6*dt*sm;w.ang+=clamp(d,-mx,mx)}
-    if(live&&!(b.frozen>0)){w.ft-=dt;if(w.ft<=0){
+    if(live&&!(b.frozen>0)){w.ft-=dt*(b.team===0?rapidOn(S):1);if(w.ft<=0){
      // your Bow: Spin sets the fire rate (weapon Spin = its listed fireEvery), Reach sets arrow speed, and arrows push with your Knockback
      const BW=RULES.bow||{},WB=P.W;w.ft=b.team===0?Math.max(BW.minFireEvery||.25,w.every*Math.pow(WB.spin/Math.max(.1,w.spin),BW.spinPower==null?1:BW.spinPower)):w.every;
      if(b.team===0){const me=b.player||b.twin;shoot(S,b,w.ang,me?1:w.share||1,me,1+Math.floor(me?(w.arr||0):(b.ramp||S.ramp).arrows),{bow:me?w:null,side:w.side||0,arrow:true,spdX:clamp(w.len/Math.max(1,WB.reach),BW.minSpeedX||.5,BW.maxSpeedX||2.5),kb:me?P.kb:(w.kb||0)})}
@@ -1717,8 +1753,10 @@ function step(S,dt){
     if(live){const pw=a.b.team===0?a:b,ew=a.b.team===0?b:a;if(pw.b.player||pw.b.twin)asHalf(S,halfOf(pw.b),()=>fire(S,'onParry',ew.b));if(ew.b.refl&&pw.b.team===0)echoCall(S,ew.b,'parried',pw.b)}
     break}}}
  // projectiles
+ if(S.trails&&S.trails.length)trailTick(S);   // Phantom Barrel trails
  for(const p of S.projs){
   if(p.dead)continue;p.life-=dt;if(p.life<=0){p.dead=true;continue}
+  if(p.trail)trailDrop(S,p);
   p.x+=p.vx*dt;p.y+=p.vy*dt;if(p.arrow||p.team===1)p.d=(p.d||0)+Math.hypot(p.vx,p.vy)*dt;   // how far an arrow has flown (Sweet Spot)
   let out=false;
   if(p.x<p.r||p.x>AW-p.r){out=true;if(p.bn>0){p.vx=-p.vx;p.x=clamp(p.x,p.r,AW-p.r)}}
@@ -1735,7 +1773,7 @@ function step(S,dt){
      fx(S,{k:'ring',x:t.x,y:t.y,r:t.r+10,col:DATA.theme.effects.shock||'#8fe3ff'});if(p.stormRamp&&bossRampOn(S,p.owner)&&BRAMP.bow)p.owner.arr=(p.owner.arr||0)+bossRampX()/BRAMP.bow.hitsPerArrow;if(S.done)return;continue}
     if(p.team===0&&P.minReach&&(p.arrow&&P.minArrow!=null?(p.d||0)<P.minArrow:p.from&&Math.hypot(t.x-p.from.x,t.y-p.from.y)-p.from.r-t.r<P.minReach))continue;   // Distant Star: shots pass through close enemies; Bow arrows until they have flown arrowRange
     if(pc){const h=p.hitT||(p.hitT={});if(h[t.id])continue;h[t.id]=1;count(S,'pierceHits')}else p.dead=true;   // a piercing shot hits each enemy once and keeps going
-    if(p.team===0){if(p.kb>0){const sp=Math.hypot(p.vx,p.vy)||1;knockBy(S,t,t.x-p.vx/sp*10,t.y-p.vy/sp*10,p.kb)}asHalf(S,p.half,()=>{S.arrow=p.arrow;S.arrowD=p.d;S.rampBow=p.bow;S.projMY=p.from&&p.from.miniYou;S.myBall=S.projMY?p.from:null;const dealt=playerHit(S,t,'proj',p.f,null,p.main);S.arrow=false;S.projMY=false;S.myBall=null;S.rampBow=null;if(!t.alive&&S.P.domino&&!S.done)dominoArrow(S,p,t,dealt)})}else{S.esrc='proj';S.eprojD=p.d||0;enemyHit(S,p.owner,t,p.pow);S.esrc=null;if(p.pw&&p.owner&&p.owner.boss)bossRamp(S,p.owner,p.pw)}break}}
+    if(p.team===0){if(p.kb>0){const sp=Math.hypot(p.vx,p.vy)||1;knockBy(S,t,t.x-p.vx/sp*10,t.y-p.vy/sp*10,p.kb)}asHalf(S,p.half,()=>{S.arrow=p.arrow;S.arrowD=p.d;S.rampBow=p.bow;S.projMY=p.from&&p.from.miniYou;S.myBall=S.projMY?p.from:null;const dealt=playerHit(S,t,'proj',S.P.projPow!=null&&!S.projMY?S.P.projPow:p.f,null,p.main);if(S.blastT>S.t)projBlast(S,p.x,p.y);S.arrow=false;S.projMY=false;S.myBall=null;S.rampBow=null;if(!t.alive&&S.P.domino&&!S.done)dominoArrow(S,p,t,dealt)})}else{S.esrc='proj';S.eprojD=p.d||0;enemyHit(S,p.owner,t,p.pow);S.esrc=null;if(p.pw&&p.owner&&p.owner.boss)bossRamp(S,p.owner,p.pw)}break}}
   if(S.done)return;
  }
  if(S.projs.length&&S.projs.some(p=>p.dead))S.projs=S.projs.filter(p=>!p.dead);
@@ -1809,7 +1847,7 @@ function rollShop(run,keepReroll){
   if(!c.length)c=ids.filter(k=>!owned.has(k)&&!offers.some(o=>o.id===k));
   if(c.length){const o={id:pick(run,c),sold:false};if(modOn(run,'cursed')&&rnd(run)*100<MODS.cursed.v.chancePercent){const k=rollCurse(run);if(k)o.curse=k}offers.push(o)}}   // Cursed Stock
  if(modOn(run,'sealed')&&offers.length){const ix=offers.map((o,i)=>i);for(let k=0;k<Math.min(MODS.sealed.v.count||1,ix.length);k++){const j=ix.splice(rnd(run)*ix.length|0,1)[0];offers[j].sealed=1}}   // Sealed Shop: face down until bought
- const tk=Object.keys(TUNE).filter(k=>TUNE[k].weight>0&&fits(run,DATA.tuneUps[k])&&!(TUNE[k].cap&&uncapped(run,TUNE[k].cap))&&!(TUNE[k].cap==='armor'&&capRaise(run,'armor')>=95-baseCap('armor'))&&!(k==='slot'&&slotCapped(run))&&afford(tuneCost(run,k))),tunes=[],nt=Math.min(tk.length,RULES.run.shopTuneUps);
+ const tk=Object.keys(TUNE).filter(k=>TUNE[k].weight>0&&fits(run,DATA.tuneUps[k])&&!(TUNE[k].cap&&uncapped(run,TUNE[k].cap))&&!(TUNE[k].cap==='armor'&&capRaise(run,'armor')>=95-baseCap('armor'))&&!(k==='slot'&&slotCapped(run))&&!(k==='cd'&&!hasCooldownAug(run))&&afford(tuneCost(run,k))),tunes=[],nt=Math.min(tk.length,RULES.run.shopTuneUps);
  while(tunes.length<nt){const left=tk.filter(k=>!tunes.some(t=>t.k===k));let tw=0;for(const k of left)tw+=TUNE[k].weight;let x=rnd(run)*tw,k=left[0];for(const q of left){x-=TUNE[q].weight;if(x<0){k=q;break}}tunes.push({k,sold:false})}   // weighted: Hatchling is rarer
  const base=rerollBase(run);
  const ik=Object.keys(ITEM).filter(k=>ITEM[k].weight>0&&fits(run,DATA.consumables[k])&&afford(ITEM[k].cost)),items=[];   // weight 0: never in the shop (the Free Shop Ticket)
@@ -1913,5 +1951,5 @@ function repairCost(run){const v=(MODS.fragile||{}).v||{};return run.shop&&run.s
 function repairSocket(run,i){if(!isCracked(run,i))return false;const c=repairCost(run);if(run.gold<c)return false;run.gold-=c;run.cracks=run.cracks.filter(x=>x!==i);modStat(run,'repairs');return true}
 function crackSocket(run){const ok=[];for(let i=0;i<run.slots;i++)if(!isCracked(run,i))ok.push(i);if(!ok.length)return null;const i=pick(run,ok);(run.cracks||(run.cracks=[])).push(i);return i}
 
-const CORE={slotCapped,ENDLESS_POOL,pickBoss,MODS,MOD_IDS,CURSES,DIFF,cleanMods,modOn,modPoints,diffIndex,diffOf,ballCol,curseText,isCracked,repairCost,repairSocket,crackSocket,crackedAug,WCUR,curWeapon,nameFor,descFor,augV,canCut,cutOk,useCutter,bossHp,bossHpFor,velExtra,ironExtra,startEndless,bagAug,unbagAug,canBag,bagOwned,useTicket,bagSize,itemCost,nHas,toggleLock,rerollBase,statView,shopState,openMarket,pickVoid,voidPool,isVoid,VOID_RAR,rampWith,statusesApplied,LTN,capOf,baseCap,CAP_KEYS,shownMult,shopMult,ITEM,CONS,buyItem,toggleItem,sellItem,ENEMY_CODE,ELITE,isOff,setOff,DATA,RULES,AW,AH,TAU,WEAPONS,ENEMY,BOSS,AUG,TUNE,TROPHY,RAR,COST,CORE_PROBLEMS,tpl,rnd,newRun,newFight,step,calcPlayer,genEnc,planTier,encAt,endlessScale,short,addSourceKind,addChill,freeze,srcState,sourceLists,fire,inc,more,hasTag,count,rollShop,buyOffer,buyTune,reroll,sellAug,moveAug,moveAugTo,payout,advance,pickTrophy,augCost,sellValue,tuneCost,bossFor,seg,enemies,minis};
+const CORE={cdV,cdScale,coolFrom,hasCooldownAug,slotCapped,ENDLESS_POOL,pickBoss,MODS,MOD_IDS,CURSES,DIFF,cleanMods,modOn,modPoints,diffIndex,diffOf,ballCol,curseText,isCracked,repairCost,repairSocket,crackSocket,crackedAug,WCUR,curWeapon,nameFor,descFor,augV,canCut,cutOk,useCutter,bossHp,bossHpFor,velExtra,ironExtra,startEndless,bagAug,unbagAug,canBag,bagOwned,useTicket,bagSize,itemCost,nHas,toggleLock,rerollBase,statView,shopState,openMarket,pickVoid,voidPool,isVoid,VOID_RAR,rampWith,statusesApplied,LTN,capOf,baseCap,CAP_KEYS,shownMult,shopMult,ITEM,CONS,buyItem,toggleItem,sellItem,ENEMY_CODE,ELITE,isOff,setOff,DATA,RULES,AW,AH,TAU,WEAPONS,ENEMY,BOSS,AUG,TUNE,TROPHY,RAR,COST,CORE_PROBLEMS,tpl,rnd,newRun,newFight,step,calcPlayer,genEnc,planTier,encAt,endlessScale,short,addSourceKind,addChill,freeze,srcState,sourceLists,fire,inc,more,hasTag,count,rollShop,buyOffer,buyTune,reroll,sellAug,moveAug,moveAugTo,payout,advance,pickTrophy,augCost,sellValue,tuneCost,bossFor,seg,enemies,minis};
 if(typeof module!=='undefined')module.exports=CORE;

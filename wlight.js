@@ -277,7 +277,9 @@ function frame(now){
    continue}
   const C=V.P.C,cx=r.left+r.width/2,cy=r.top+r.height/2,off=C.lightOffset||[0,0];
   const Ls=norm(lit.x+off[0]-cx,lit.y+off[1]-cy,C.lightHeight);   // the light on screen
-  const M=near||V.kind==='weapon'?frameOf(V.el,KIND[V.kind].stop):ID3,L={x:M[0][0]*Ls.x+M[0][1]*Ls.y+M[0][2]*Ls.z,y:M[1][0]*Ls.x+M[1][1]*Ls.y+M[1][2]*Ls.z,z:M[2][0]*Ls.x+M[2][1]*Ls.y+M[2][2]*Ls.z};   // turned into the picture's own frame
+  let M=near||V.kind==='weapon'?frameOf(V.el,KIND[V.kind].stop):ID3;
+  {const TM=window.DomeFX&&DomeFX.tiltFor&&DomeFX.tiltFor(V.el);if(TM)M=[0,1,2].map(i=>[0,1,2].map(j=>TM[i][0]*M[0][j]+TM[i][1]*M[1][j]+TM[i][2]*M[2][j]))}   // a dragged capsule's sway (dome.js)
+  const L={x:M[0][0]*Ls.x+M[0][1]*Ls.y+M[0][2]*Ls.z,y:M[1][0]*Ls.x+M[1][1]*Ls.y+M[1][2]*Ls.z,z:M[2][0]*Ls.x+M[2][1]*Ls.y+M[2][2]*Ls.z};   // turned into the picture's own frame
   const q=V.kind==='aug'?40:60,key=Math.round(L.x*q)+','+Math.round(L.y*q)+','+Math.round(L.z*q)+','+Math.round(Ls.z*q);
   if(key!==V.key&&(near||spare-->0)){V.key=key;paint(V,L,Ls.z)}
   if(V.box){if(!boxes.has(V.box))boxes.set(V.box,Ls)}

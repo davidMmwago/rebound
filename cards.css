@@ -240,3 +240,11 @@ body.drag-active{user-select:none;-webkit-user-select:none}
 /* Bolt Cutter chain (ui.js chainBadge): top right corner of the card frame (David, 12-01) on augments Bolt Cutter can cut; gone once cut. */
 .acard>.chain{position:absolute;right:34px;top:3px;z-index:2;image-rendering:pixelated;filter:drop-shadow(1px 1px 0 #000) drop-shadow(-1px 0 0 #000) drop-shadow(0 -1px 0 #000);pointer-events:auto}
 .acard>.chain .cd{fill:#6e340e}.acard>.chain .cm{fill:#d6801e}.acard>.chain .cl{fill:#faba34}.acard>.chain .ch{fill:#ffec8c}
+/* capsule domes (dome.js, David 12-11): the dome canvas (z-index 3) covers the socket number; dragging moves just the capsule */
+.ac-art .ord{z-index:2}
+.drag-ghost.capsule .acard{background:none;border-color:transparent;box-shadow:none}
+.drag-ghost.capsule .acard>:not(.ac-art),.drag-ghost.capsule .acard::before,.drag-ghost.capsule .acard::after{visibility:hidden}
+.drag-ghost.capsule .ac-art .ord{display:none}
+.drag-ghost.capsule .acard.selling .ac-art{filter:drop-shadow(3px 0 0 var(--mult)) drop-shadow(-3px 0 0 var(--mult)) drop-shadow(0 3px 0 var(--mult)) drop-shadow(0 -3px 0 var(--mult))}
+.drag-ghost.capsule .acard.bagging .ac-art{filter:drop-shadow(3px 0 0 var(--gold)) drop-shadow(-3px 0 0 var(--gold)) drop-shadow(0 3px 0 var(--gold)) drop-shadow(0 -3px 0 var(--gold))}
+.drag-ghost.capsule .acard.bagging{opacity:1}
