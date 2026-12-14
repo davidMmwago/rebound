@@ -135,7 +135,7 @@ function clear(){nums=[];sparks=[];rings=[];combo={n:0,last:-9,kick:-9}}
 function ownsFlair(S){
  const run=S&&S.run;if(!run||!run.augs)return{spin:false,snap:false};
  let spin=false,snap=false;
- for(const a of run.augs){if(a.id==='spindoc')spin=true;const d=DATA.augments[a.id];if(a.unc&&d&&(d.tags||[]).includes('crit'))snap=true}
+ for(const a of run.augs){if(a.id==='spindoc'||a.id==='steadyaim')spin=true;const d=DATA.augments[a.id];if(a.unc&&d&&(d.tags||[]).includes('crit'))snap=true}
  return{spin,snap};
 }
 /* Size by damage: .8 to 2 times (against the ball's Max HP). Crits grow less (critGrow): David 12-05 asked for the biggest crits about half

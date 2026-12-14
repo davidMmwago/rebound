@@ -144,7 +144,7 @@ function savePrefs(){try{localStorage.setItem('ricochet-rogue',JSON.stringify({m
    Settings > Save code copies the whole record as text (RB1z.<deflated base64url>.<checksum>) and pastes one back.
    A new field: add it to blankProfile() and fixProfile() fills it in old saves. A change that cannot be filled in: raise SAVE_V and
    convert older saves at the top of fixProfile(). Sound, speed and lighting stay in the per-device prefs above, not in the save. */
-const SAVE_KEY='rebound-save',SAVE_V=1,SEEN=['augs','void','trophies','items','wonWith','shop','bought','winsHard','winsExtreme','winsInsane'];   // winsHard/Extreme/Insane: weapons that beat The Eight Ball on Hard or higher, Extreme or higher, Insane
+const SAVE_KEY='rebound-save',SAVE_V=1,SEEN=['augs','void','trophies','items','wonWith','shop','bought','winsHard','winsExtreme','winsInsane'];   // winsHard/Extreme/Insane: weapons that won a run on Hard or higher, Extreme or higher, Insane
 const STAT0={runsStarted:0,runsWon:0,deaths:0,fightsWon:0,bossesBeaten:0,eliteWins:0,kills:0,damage:0,bestHit:0,bestTier:0,goldEarned:0,goldSpent:0,augsSold:0};
 function blankProfile(){return{v:SAVE_V,created:Date.now(),saved:0,stats:Object.assign({},STAT0,{weapons:{},bosses:{}}),seen:{augs:[],void:[],trophies:[],items:[],wonWith:[],shop:[],bought:[],winsHard:[],winsExtreme:[],winsInsane:[]},unlocks:{},ach:{best:{},flags:{}},mods:{},run:null}}   // mods: the difficulty modifiers picked for the next run
 /* Checks a parsed save and fills in anything missing. Returns null if it is not a Rebound save or is from a newer version. */
@@ -423,14 +423,14 @@ function resumeRun(){
  const sv=savedRun();if(!sv){dropRun();render();return}
  const r=sv.run;G.run=r;SEQ.reroll=0;audioOn();
  try{if(r.plan&&r.planTier===r.tier&&r.plan[r.stage])r.enc=r.plan[r.stage];
-  if(sv.phase==='fight'&&!r.market){overlay.hidden=true;startFight()}else{if(sv.phase==='victory')startEndless(r);toPrep()}}
+  if(sv.phase==='fight'&&!r.market&&!r.toxinPick){overlay.hidden=true;startFight()}else{if(sv.phase==='victory')startEndless(r);toPrep()}}
  catch(e){G.run=null;dropRun();toTitle()}
 }
 function toPrep(){
  const run=G.run;overlay.hidden=true;
  G.phase=run.pending?'trophy':'prep';G.peek=null;G.view='shop';previewFight();render();
 }
-function startFight(){const run=G.run;if(run.market)return;SEQ.reroll=0;   // the reroll sounds start again from the first at the next shop
+function startFight(){const run=G.run;if(run.market||run.toxinPick)return;SEQ.reroll=0;   // the reroll sounds start again from the first at the next shop
  G.peek=null;G.cutting=null;noteFightStart(run);saveRun('fight');G.S=newFight(run,{juice:true});noteItemsUsed(run);achFightStart(run,G.S);G.phase='fight';G.paused=false;lastN=0;clearFx();audioOn();render()}
 function endFight(){
  const S=G.S,run=G.run,enc=run.enc;G.sheetId=(G.sheetId||0)+1;   // a new recap sheet: type it out once
@@ -477,6 +477,7 @@ document.addEventListener('click',e=>{
    if(run.bag[i]&&run.bag[i].id==='cutter'){if(G.cutting===i){G.cutting=null;break}ok=run.augs.some(cutOk);if(ok){G.cutting=i;G.view='shop'}break}   // Bolt Cutter: pick an augment (pick mode)
    if(run.bag[i]&&run.bag[i].id==='crystal'){ok=openMarket(run,i);if(ok){achUsed(run,'crystal');G.sheetId=null;play('coin')}break}ok=toggleItem(run,i);break;
   case'void-pick':ok=pickVoid(run,b.dataset.id);if(ok)refreshPreview();break;
+  case'toxin-pick':ok=pickToxin(run,b.dataset.id);if(ok)refreshPreview();break;
   case'item-sell':ok=sellItem(run,i);break;
   case'reroll':ok=reroll(run);break;
   case'repair':ok=repairSocket(run,i);if(ok)refreshPreview();break;   // Fragile Sockets
@@ -541,14 +542,15 @@ document.addEventListener('keydown',e=>{
 
 /* ---------- 5. side panel HTML ---------- */
 function augRow(a,i,run,mode){
+ const mf=mythFrom(run,'socks',i);if(mf)a=Object.assign({},a,{id:mf});   // Common Quest: still the Common until the reveal plays
  const d=AUG[a.id];if(!d)return'';
  const off=(G.S&&(G.S.off?G.S.off.has(a):G.S.disabled===a)&&G.phase!=='payout')||(echoKeep(run)&&i>=echoKeep(run)),warn=mode==='prep'&&i===0&&run.enc.boss&&BOSS[run.enc.boss]&&BOSS[run.enc.boss].code.disablesTopAugment;
- const shadow=a.id==='mirror'&&a.sh&&AUG[a.sh.id]?a.sh:null,idef=shadow?AUG[shadow.id]:d,info=idef.info?idef.info(shadow||a,idef.v):'';
+ const shadow=a.id==='mirror'&&a.sh&&AUG[a.sh.id]?a.sh:null,idef=shadow?AUG[shadow.id]:d,info=idef.info?idef.info(shadow||a,idef.v,run):'';
  let copy='';if(a.id==='mirror'){const nb=run.augs[i+1];copy=nb&&nb.id!=='mirror'&&AUG[nb.id]?t('mirrorCopying',{name:AUG[nb.id].name}):TX.mirrorNothing}
  const prep=mode==='prep',price=prep?sellValue(run,a.id):0,asking=prep&&G.sellArm===a;
  const cut=prep&&G.cutting!=null?(cutOk(a)?' cuttable':' uncuttable'):'';
  const crk=isCracked(run,i),ct=a.curse?tpl(TX.curseTip||'Curse: {text}',{text:terms(curseText(a.curse))}):'';   // Fragile Sockets, Cursed Stock
- return augCard({id:a.id,kind:'owned',i,tag:'li',unc:!!a.unc,cls:(off?' off':'')+(crk?' cracked':'')+(a.curse?' cursed':'')+(asking?' arming':'')+cut,
+ return augCard({id:a.id,kind:'owned',i,tag:'li',unc:!!a.unc,cls:(mf&&G.mythT?' myth-shake':'')+(off?' off':'')+(crk?' cracked':'')+(a.curse?' cursed':'')+(asking?' arming':'')+cut,
   attrs:` id="aug${i}"`+(prep?` data-drag="${i}" tabindex="0" aria-keyshortcuts="Delete"`:'')+(ct?` data-tip="${esc(ct)}"`:''),
   badge:`<span class="ord">${i+1}</span>`,
   lead:prep?`<span class="grip" data-tip="${esc(TX.dragHint||'Drag to reorder')}" aria-hidden="true"></span>`:'',
@@ -559,6 +561,32 @@ function augRow(a,i,run,mode){
    <button data-act="down" data-i="${i}" ${i===run.augs.length-1?'disabled':''} aria-label="Move ${d.name} down">▼</button></span>`
    +(asking?`<button class="sellq" id="sellq" data-act="sell" data-i="${i}">${tpl(TX.sellConfirm||'Sell for ${gold}?',{gold:price})}</button>`:'')+(crk?repairBtn(run,i):''):''});
 }
+/* ---------- Common Quest reveal (12-12, David: "the augments shake for a few seconds then turn to mythics with a particle effect") ----------
+   core.js cqComplete turns the Commons into Mythics as tier 8 starts and leaves run.mythFx (the sockets and bag slots that changed). Until the
+   shop shows, they are drawn as the Commons they were (mythFrom). Then they shake for MYTH_SHAKE ms (harder near the end) while clicks and keys
+   wait, then turn Mythic with a burst of pastel rainbow pixels (no pop-up: David 12-12). Reduced motion: no shake or burst, just the change. */
+const MYTH_SHAKE=2600,MYTH_COLS=['#ffb8e6','#b8e8ff','#c8ffd8','#fff4b8','#d8c8ff','#ffffff'];
+function mythFrom(run,kind,i){const f=run&&run.mythFx;if(!f)return null;const e=(f[kind]||[]).find(x=>x.i===i);return e?e.from:null}
+const mythEls=f=>f.socks.map(x=>document.getElementById('aug'+x.i)).concat(f.bag.map(x=>document.querySelector('.bag button.bagged[data-i="'+x.i+'"]'))).filter(Boolean);
+function mythBlock(e){if(G.mythT){e.stopPropagation();e.preventDefault()}}
+for(const k of['pointerdown','click','keydown','contextmenu','dragstart'])document.addEventListener(k,mythBlock,true);
+function mythReveal(run){const f=run.mythFx;if(!f||!f.socks||!f.bag){run.mythFx=null;return}
+ G.mythT=performance.now();hideTip();const shake=!reduce;
+ if(shake){for(const el of mythEls(f))el.classList.add('myth-shake');setTimeout(()=>{if(run.mythFx===f)for(const el of document.querySelectorAll('.myth-shake'))el.classList.add('myth-hard')},MYTH_SHAKE*.62)}
+ setTimeout(()=>{if(G.run!==run){G.mythT=0;return}
+  run.mythFx=null;G.mythT=0;render();saveRunSoon();play('tune');
+  const els=f.socks.map(x=>document.getElementById('aug'+x.i)).concat(f.bag.map(x=>document.querySelector('.bag button.bagged[data-i="'+x.i+'"]'))).filter(Boolean);
+  if(shake){for(const el of els){el.classList.add('myth-pop');el.addEventListener('animationend',()=>el.classList.remove('myth-pop'),{once:true})}mythBurst(els)}
+ },shake?MYTH_SHAKE:300)}
+/* The burst: 3-px pastel rainbow pixels thrown out of each card's art circle (and along the card), falling, in steps of 3 px. */
+function mythBurst(els){const cv=document.createElement('canvas');cv.id='mythfx';const W=innerWidth,H=innerHeight;cv.width=W;cv.height=H;document.body.appendChild(cv);
+ const g=cv.getContext('2d'),P=[];
+ for(const el of els){const r=(el.querySelector('.ac-art')||el).getBoundingClientRect(),rc=el.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;
+  for(let k=0;k<46;k++){const a=Math.random()*Math.PI*2,v=120+Math.random()*320;P.push({x:cx,y:cy,vx:Math.cos(a)*v,vy:Math.sin(a)*v-120,c:MYTH_COLS[k%MYTH_COLS.length],t:.55+Math.random()*.6,s:Math.random()<.25?6:3})}
+  for(let k=0;k<26;k++){const x=rc.left+Math.random()*rc.width,y=rc.top+(Math.random()<.5?0:rc.height);P.push({x,y,vx:(Math.random()-.5)*90,vy:(y>rc.top+1?60:-150)-Math.random()*90,c:MYTH_COLS[k%MYTH_COLS.length],t:.4+Math.random()*.5,s:3})}}
+ let last=performance.now();const tick=now=>{const dt=Math.min(.05,(now-last)/1000);last=now;g.clearRect(0,0,W,H);let n=0;
+  for(const p of P){p.t-=dt;if(p.t<=0)continue;n++;p.vy+=520*dt;p.vx*=1-1.6*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;g.globalAlpha=Math.min(1,p.t*3);g.fillStyle=p.c;g.fillRect(Math.round(p.x/3)*3,Math.round(p.y/3)*3,p.s,p.s)}
+  if(n)requestAnimationFrame(tick);else cv.remove()};requestAnimationFrame(tick)}
 function augList(run,mode){
  if(G.cutting!=null&&!(run.bag&&run.bag[G.cutting]&&run.bag[G.cutting].id==='cutter'))G.cutting=null;   // the Bolt Cutter left the bag
  let h=`<section class="card sockets${mode==='prep'&&G.cutting!=null?' cutting':''}"><h3>${TX.augmentsTitle} <span>${t('augmentsHint',{used:run.augs.length,slots:run.slots,cap:run.endless?'∞':RULES.run.maxSlots})}</span></h3>`
@@ -679,6 +707,7 @@ function statTips(run,S,V,live){
  out.pow=(out.pow||'')+note('pow',V.powB);out.mult=(TX.multOrder||'+Mult adds first, then ×Mult multiplies, top socket to bottom.')+'\n'+(out.mult||'')+note('mult',V.multB);
  out.hit=(TX.hitTip||'Power × Mult: one hit before Crits and enemy Armor.')+note('hit',V.hitB);
  out.armor=tpl(TX.armorCapTip||'',{cap:capOf(run,'armor')})+(out.armor?'\n'+out.armor:'');
+ out.size=(TX.sizeTip||'How big your ball is, against a normal ball.')+(out.size?'\n'+out.size:'');
  out.cool=tpl(TX.coolTip||'Reduces the delay of recurring augments.',{cap:RULES.player.cooldownCapPercent==null?60:RULES.player.cooldownCapPercent})+(out.cool?'\n'+out.cool:'');
  return out;
 }
@@ -690,7 +719,7 @@ function statBlock(run){
  return `<section class="card" id="yourball"><h3>${TX.yourBall} <span>${W.name}${P.blades>1&&blade?' ×'+P.blades:''}</span></h3>
   <p class="ramp"><b class="hint" data-tip="${esc(tpl(TX.rampTip||'',{weapon:W.name,ramp:W.ramp}))}">${TX.rampLabel}</b> ${rich(W.ramp)}${P.rampX>1?' (×'+num(P.rampX)+')':''}. ${TX.rampResets}</p>
   <dl class="stats">${row(N.hp,P.hp,'','hp')}${row(N.power,num(V.pow),'','pow',V.powB)}${row(N.mult,'×'+num(V.mult),'','mult',V.multB)}${row(N.hit||'Hit',num(V.hit),'','hit',V.hitB)}${row(N.crit,Math.round(V.crit*100)+'%','','crit')}
-  ${row(N.speed,Math.round(P.spd),'spd','spd')}${blade?row(N.spin,num(P.spin),'spin','spin')+row(N.reach,Math.round(P.reach),'','reach')+row(X.blades||'Blades',P.blades,'blades','blades'):''}${volley?row(X.volley||'Volley',1+P.projExtra,'volley','volley'):''}${row(N.armor,num(P.armor),'armor','armor')}${row(N.regen,num(P.regen)+'/s','','regen')}${P.cool!=null&&(Math.abs(P.cool-1)>1e-9||hasCooldownAug(run))?row(N.cool||'Cooldown',(P.cool<1?'−':'')+Math.round(Math.abs(1-P.cool)*100)+'%','','cool'):''}${W.fist&&!(P.kb>0)?'':row(N.knock||'Knockback',Math.round(P.kb),'','kb')}${row(N.impact||'Impact',Math.round(P.impact),'','impact')}${run.augs.some(x=>AUG[x.id]&&AUG[x.id].tags.includes('swarm'))||(run.void||[]).some(id=>AUG[id]&&AUG[id].tags.includes('swarm'))?`<div data-tip="${esc(tpl(TX.minisCapTip||'Most Minis alive at once: {cap}.',{cap:RULES.minis.safetyLimit||60}))}"><dt>${N.minis||'Minis'}</dt><dd><i class="cap">${tpl(TX.minisCap||'max {cap}',{cap:RULES.minis.safetyLimit||60})}</i></dd></div>`:''}</dl>${tagTracker(run)}</section>`;
+  ${row(N.speed,Math.round(P.spd),'spd','spd')}${blade?row(N.spin,num(P.spin),'spin','spin')+row(N.reach,Math.round(P.reach),'','reach')+row(X.blades||'Blades',P.blades,'blades','blades'):''}${volley?row(X.volley||'Volley',1+P.projExtra,'volley','volley'):''}${row(N.armor,num(P.armor),'armor','armor')}${row(N.regen,num(P.regen)+'/s','','regen')}${P.cool!=null&&(Math.abs(P.cool-1)>1e-9||hasCooldownAug(run))?row(N.cool||'Cooldown',(P.cool<1?'−':'')+Math.round(Math.abs(1-P.cool)*100)+'%','','cool'):''}${W.fist&&!(P.kb>0)?'':row(N.knock||'Knockback',Math.round(P.kb),'','kb')}${row(N.impact||'Impact',Math.round(P.impact),'','impact')}${row(N.size||'Size',Math.round(P.size/RULES.player.radius*100)+'%','','size')}${run.augs.some(x=>AUG[x.id]&&AUG[x.id].tags.includes('swarm'))||(run.void||[]).some(id=>AUG[id]&&AUG[id].tags.includes('swarm'))?`<div data-tip="${esc(tpl(TX.minisCapTip||'Most Minis alive at once: {cap}.',{cap:RULES.minis.safetyLimit||60}))}"><dt>${N.minis||'Minis'}</dt><dd><i class="cap">${tpl(TX.minisCap||'max {cap}',{cap:RULES.minis.safetyLimit||60})}</i></dd></div>`:''}</dl>${tagTracker(run)}</section>`;
 }
 /* The next-fight card. Its tracker shows the tier's three fights (two circles and a diamond). In the shop, the current fight and the ones still ahead are
    buttons: pressing one previews that fight here and in the warm-up (G.peek), and the Fight button becomes "Jump to current". */
@@ -715,7 +744,7 @@ function nextCard(run,mode){
  // Coming up (next bosses) removed (David, 12-06)
  h+='</div></div>';   // end of the Show more part: items stay in view
  if(shop&&(run.bag||[]).length)h+=`<div class="bag"><b>${tpl(TX.bagTitle||'Items {n}/{max}',{n:run.bag.length,max:bagSize(run)})}</b> <span class="with">${TX.bagHint||'Switch on to use in the next fight.'}</span><div class="row">${run.bag.map((x,i)=>{
-  if(x.aug){const a=AUG[x.aug];if(!a)return'';const room=run.augs.length<run.slots,cu=x.curse||(x.keep&&x.keep.curse);return `<button class="bagged ${RC(a.rar)}${cu?' cursed':''}" data-act="item-use" data-i="${i}" ${room?'':'aria-disabled="true"'} data-tip="${esc(a.name+': '+a.desc+' '+(cu?tpl(TX.curseTip||'Curse: {text}',{text:terms(curseText(cu))})+' ':'')+tpl(TX.bagAugInBag||'Bagged: click to socket. Right-click: sell for ${gold}.',{gold:sellValue(run,x.aug)})+(room?'':' '+(TX.bagAugNoRoom||'No free socket')))}">${icon('augments',x.aug)}${a.name}</button>`}
+  if(x.aug){const mf=mythFrom(run,'bag',i),xid=mf||x.aug,a=AUG[xid];if(!a)return'';const room=run.augs.length<run.slots,cu=x.curse||(x.keep&&x.keep.curse);return `<button class="bagged ${RC(a.rar)}${cu?' cursed':''}${mf&&G.mythT?' myth-shake':''}" data-act="item-use" data-i="${i}" ${room?'':'aria-disabled="true"'} data-tip="${esc(a.name+': '+a.desc+' '+(cu?tpl(TX.curseTip||'Curse: {text}',{text:terms(curseText(cu))})+' ':'')+tpl(TX.bagAugInBag||'Bagged: click to socket. Right-click: sell for ${gold}.',{gold:sellValue(run,x.aug)})+(room?'':' '+(TX.bagAugNoRoom||'No free socket')))}">${icon('augments',xid)}${a.name}</button>`}
   if(x.id==='ticket'){const d=ITEM.ticket;return d?`<button class="ticket" data-act="item-use" data-i="${i}" ${run.shop&&run.shop.free?'disabled':''} data-tip="${esc(TX.ticketTip||d.desc)}">${icon('items','ticket')}${d.name}</button>`:''}
   const d=ITEM[x.id];return d?`<button data-act="item-use" data-i="${i}" aria-pressed="${x.id==='cutter'?G.cutting===i:!!x.use}" data-tip="${esc((TX.consumableTag||'Consumable')+': '+itemDesc(run,x.id)+(itemTip(run,x.id)?' '+itemTip(run,x.id):'')+' '+tpl(TX.itemSellTip||'Right-click: sell for ${gold}',{gold:Math.floor(d.cost/2)}))}">${icon('items',x.id)}${d.name}</button>`:''}).join('')}</div></div>`;
 if(shop&&pk==null&&(run.void||[]).includes('vcontract')&&AUG.vcontract)h+=`<p class="toll">${esc(TX.contractNextToll||'Next Toll:')} <b>${esc(tpl(TX.contractNextTollValue||'{toll} Max HP',{toll:contractToll(AUG.vcontract.v,srcState(run,'void:vcontract'))}))}</b></p>`;   // Vampiric Contract next toll (David 12-06)
@@ -863,6 +892,10 @@ function renderOverlay(){
  }else if(G.phase==='prep'&&run&&run.market){
   h=`<div class="sheet market"><div class="eyebrow">${TX.marketEyebrow||'Choose one. No rerolls.'}</div><h2>${TX.nightMarket||'Night Market'}</h2><div class="offers">${run.market.map(id=>augCard({id,kind:'offer',tag:'div',
    foot:`<button class="buy" data-act="void-pick" data-id="${id}"><small>${TX.take||'Take'}</small></button>`})).join('')}</div></div>`;
+ }else if(G.phase==='prep'&&run&&run.toxinPick&&!G.mythT){   // Venom Gland's toxin (Common Quest, David 12-12): like the Night Market
+  const fr=AUG[run.toxinPick.from];
+  h=`<div class="sheet market toxin"><div class="eyebrow">${esc(tpl(TX.toxinEyebrow||'{name} turns Mythic. Choose one.',{name:fr?fr.name:''}))}</div><h2>${TX.toxinTitle||'Choose a toxin'}</h2><div class="offers">${run.toxinPick.offers.map(id=>augCard({id,kind:'offer',tag:'div',
+   foot:`<button class="buy" data-act="toxin-pick" data-id="${id}"><small>${TX.take||'Take'}</small></button>`})).join('')}</div></div>`;
  }else if(G.phase==='trophy'){
   const LG=!!run.pendingL;   // after an endless boss: legendary trophies
   h=`<div class="sheet${LG?' legendary':''}"><div class="eyebrow"><span>${String(t('trophyEyebrow',{hp:run.lastBossHp||RULES.player.hpPerBossBeaten})).replace(/\+\s?\d+\s?Max HP/,m=>`<b class="hp-gain">${m}</b>`)}</span></div><h2>${LG?(TX.legendaryTitle||'Choose a legendary trophy'):TX.trophyTitle}</h2><div class="trophy-pick">${run.pending.map(id=>`<button data-act="trophy" data-id="${id}"${TROPHY[id].legendary?' class="legendary"':''}>${icon('trophies',id)}<b>${TROPHY[id].name}</b><span>${rich(TROPHY[id].desc)}</span></button>`).join('')}</div></div>`;
@@ -957,7 +990,9 @@ function render(){
  const prep=ph==='prep';viewtabs.hidden=!prep;shopview.innerHTML=prep?shopCard(run):'';shopview.hidden=!prep||G.view==='arena';
  if(prep)viewtabs.innerHTML=[['shop',TX.viewShop||'Shop'],['arena',TX.viewArena||'Warm-up']].map(([v,l])=>`<button data-act="view" data-v="${v}" aria-pressed="${(G.view==='arena'?'arena':'shop')===v}">${l}</button>`).join('');
  side.scrollTop=keep;left.scrollTop=keepL;shopview.scrollTop=keepV;fit();setupBallView();fitStats(left);if(ph==='title')fitPick();else left.classList.remove('tight');
+ if(prep&&run&&!run.mythFx&&!G.mythT&&!run.toxinPick&&openToxin(run))saveRunSoon();   // Venom Gland's toxin screen, once the other Commons have turned
  renderChips();renderCtl();renderOverlay();syncMusic();fixTips();
+ if(prep&&run&&run.mythFx&&!G.mythT)mythReveal(run);
 }
 
 /* ---------- difficulty modifiers (core.js section 7, data: modifiers) ----------
@@ -1333,7 +1368,7 @@ document.addEventListener('contextmenu',e=>{
  e.preventDefault();endPress();armSell(+row.dataset.drag);
 });
 /* The pop when an augment is sold: sound (assets.sounds.sell, else the pop) and a small burst at x,y on the page. */
-const QUIET_ACTS={'void-pick':1};
+const QUIET_ACTS={'void-pick':1,'toxin-pick':1};
 const SHAKE_ACTS={reroll:1,sell:1,'item-sell':1,'bag-aug':1};   // shop actions that give the shop window a small shake (David 12-10)
 /* Spending in the shop: a "-$X" pops beside the shop's money and floats up as it fades, like a damage number (David 12-10). A page-level element, so the
    shop redraw does not cut it short. With reduced motion it only fades. */
@@ -1415,6 +1450,7 @@ const LIVE=[
  ['spin',S=>S.player.ws[0]?S.player.ws[0].spin:0,num,num],
  ['reach',S=>S.player.ws[0]?S.player.ws[0].len:0,v=>''+Math.round(v),v=>''+Math.round(v)],
  ['armor',S=>S.player.armor,num,num],
+ ['size',S=>S.player.r/RULES.player.radius*100,v=>Math.round(v)+'%',v=>Math.round(v)+'%'],   // Size as % of a normal ball (David 12-12)
  ['regen',S=>S.P.regen,v=>num(v)+'/s',num],
  ['cool',S=>(1-(S.P.cool==null?1:S.P.cool))*100,v=>(v>0.5?'−':'')+Math.round(Math.abs(v))+'%',v=>Math.round(v)+'%'],   // Cooldown: shown when it is not 0 or you own an Every Xs augment
  ['minis',S=>{let n=0;for(const b of S.balls)if(b.alive&&b.mini)n++;return n},v=>Math.round(v)+'/'+(RULES.minis.safetyLimit||60),v=>''+Math.round(v)],   // Minis alive, out of the Mini limit (David, 2026-12-03)
@@ -1445,7 +1481,7 @@ function adminCard(run){
  for(const[k,label,m]of ADM)h+=`<label for="adm-${k}">${label}<input id="adm-${k}" data-adm="${k}" type="number" step="any" inputmode="decimal" placeholder="${r2(base[k]*m)}" value="${o[k]!=null?r2(o[k]*m):''}"></label>`;
  h+=`</div><div class="adm-row"><label for="adm-aug">Add augment</label><input id="adm-aug" list="adm-auglist" placeholder="Type a name" autocomplete="off"><datalist id="adm-auglist">${Object.keys(AUG).sort((a,b)=>AUG[a].rar-AUG[b].rar||AUG[a].name.localeCompare(AUG[b].name)).map(id=>`<option value="${esc(AUG[id].name)}">${RAR[AUG[id].rar]}</option>`).join('')}</datalist><button data-act="adm-add">Add</button><span id="adm-addnote"></span></div>`;
  h+=`<div class="adm-row"><label for="adm-tier">Tier</label><input id="adm-tier" type="number" min="1" max="99" step="1" value="${run.tier}" style="flex:0 0 64px"><select id="adm-stage" aria-label="Fight">${TX.stageNames.map((n,i)=>`<option value="${i}"${i===run.stage?' selected':''}>${n}</option>`).join('')}</select><button data-act="adm-tier">Go</button></div>`;
- {const cur=bossFor(run)||'';h+=`<div class="adm-row"><label for="adm-boss">Boss</label><select id="adm-boss" aria-label="Boss to fight">${Object.keys(BOSS).sort((a,b)=>BOSS[a].name.localeCompare(BOSS[b].name)).map(id=>`<option value="${id}"${id===(G.admBoss||cur)?' selected':''}>${esc(BOSS[id].name)}${id===FINAL_BOSS?' (final)':DATA.bosses[id].fixedTier?' (tier '+DATA.bosses[id].fixedTier+')':BOSS[id].endless?' (endless)':''}</option>`).join('')}</select><button data-act="adm-boss">Fight</button></div>`}   // pick any boss for the tier in the Tier box
+ {const cur=bossFor(run)||'';h+=`<div class="adm-row"><label for="adm-boss">Boss</label><select id="adm-boss" aria-label="Boss to fight">${Object.keys(BOSS).sort((a,b)=>BOSS[a].name.localeCompare(BOSS[b].name)).map(id=>`<option value="${id}"${id===(G.admBoss||cur)?' selected':''}>${esc(BOSS[id].name)}${FINAL_BOSS.includes(id)?' (final)':BOSS[id].endless?' (endless)':''}</option>`).join('')}</select><button data-act="adm-boss">Fight</button></div>`}   // pick any boss for the tier in the Tier box
  h+=`<div class="adm-row"><button data-act="adm-reset">Clear</button><button data-act="adm-gold">+$50</button>${G.phase==='fight'?'<button data-act="adm-win">Win fight</button>':''}</div>`;
  const lv=IMPCFG.levels||[];
  if(lv.length)h+=`<div class="adm-row"><span>Impact frame</span>${lv.map((l,i)=>`<button data-act="adm-impact" data-i="${i}">${l.name||'Level '+(i+1)}</button>`).join('')}</div>`;

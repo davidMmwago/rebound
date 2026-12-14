@@ -64,6 +64,7 @@ function validateGameData(D){
   if(!isObj(o.ramp))out.push(p+'.ramp must be an object');else{for(const f of keys(o.ramp))num(o.ramp,f,p+'.ramp');holes(o.rampText,o.ramp,p+'.rampText')}}
 
  // augments
+ const AUG_NEEDS=['blade','melee','ranged','bow','fists','notFists','notBow'];
  for(const k of keys(D.augments)){const p='augments.'+k,o=D.augments[k];if(!isObj(o)){out.push(p+' must be an object');continue}
   str(o,'name',p);str(o,'text',p);
   if('weaponText' in o){if(!isObj(o.weaponText))out.push(p+'.weaponText must be an object like { "fists": "..." }');else for(const w of keys(o.weaponText)){if(!(D.weapons&&isObj(D.weapons[w])))out.push(p+'.weaponText.'+w+' names a weapon that is not in "weapons"');if(!isStr(o.weaponText[w]))out.push(p+'.weaponText.'+w+' must be text in quotes');else holes(o.weaponText[w],o.values,p+'.weaponText.'+w)}}
@@ -76,7 +77,11 @@ function validateGameData(D){
     const cw=w=>isObj(c.weaponText)&&isStr(c.weaponText[w])?c.weaponText[w]:c.text;
     const T=[[o.text,c.text]].concat(isObj(o.weaponText)?keys(o.weaponText).map(w=>[o.weaponText[w],cw(w)]):[]);for(const [t,ct] of T)if(isStr(t)&&!t.includes(ct))out.push(p+'.cap.text '+show(ct)+' must appear word for word in the card text ('+show(t)+'), so players see the cap')}}
   if(!rarNames.includes(o.rarity))out.push(p+'.rarity is '+show(o.rarity)+' but must be one of: '+rarNames.join(', '));
-  if(!Array.isArray(o.tags))out.push(p+'.tags must be a list in [ ]');if('needs' in o&&o.needs!=='blade'&&o.needs!=='melee'&&o.needs!=='ranged')out.push(p+'.needs can only be "blade", "melee" or "ranged"');
+  if(!Array.isArray(o.tags))out.push(p+'.tags must be a list in [ ]');if('needs' in o&&!AUG_NEEDS.includes(o.needs))out.push(p+'.needs can only be '+AUG_NEEDS.map(x=>'"'+x+'"').join(', '));
+  if('base' in o&&!(isObj(D.augments[o.base])&&o.base!==k))out.push(p+'.base is '+show(o.base)+' but must be the id of another augment (the one whose code it runs)');   // 12-12: weapon variants are their own augments
+  if('mythic' in o&&!(isObj(D.augments[o.mythic])&&D.augments[o.mythic].mythicOf===k))out.push(p+'.mythic is '+show(o.mythic)+' but must be an augment whose "mythicOf" is '+show(k));
+  if('mythicPick' in o&&!(Array.isArray(o.mythicPick)&&o.mythicPick.length&&o.mythicPick.every(x=>isObj(D.augments[x])&&D.augments[x].mythicOf===k)))out.push(p+'.mythicPick must be a list of augments whose "mythicOf" is '+show(k));   // 12-12: a Mythic you choose (Venom Gland's toxins)
+  if('mythicOf' in o&&!(isObj(D.augments[o.mythicOf])&&(D.augments[o.mythicOf].mythic===k||(Array.isArray(D.augments[o.mythicOf].mythicPick)&&D.augments[o.mythicOf].mythicPick.includes(k)))))out.push(p+'.mythicOf is '+show(o.mythicOf)+' but must be an augment whose "mythic" is (or "mythicPick" has) '+show(k));
   if(!isObj(o.values))out.push(p+'.values must be an object in { } (use {} if it has no numbers)');else{for(const f of keys(o.values))num(o.values,f,p+'.values');holes(o.text,o.values,p+'.text')}}
 
  const tuneLook=(o,p)=>{if('color' in o&&!/^#[0-9a-fA-F]{6}$/.test(o.color))out.push(p+'.color must be a colour like "#8fd3ff"');for(const f of['stat','tip'])if(f in o&&typeof o[f]!=='string')out.push(p+'.'+f+' must be text in quotes');if('cost' in o)num(o,'cost',p);if('costStep' in o)num(o,'costStep',p)};
@@ -112,7 +117,7 @@ function validateGameData(D){
   if('spawns' in o&&!en.includes(o.spawns))out.push(p+'.spawns is '+show(o.spawns)+' but that is not an enemy id')}
  D.bossPool.forEach(id=>{if(!bo.includes(id))out.push('bossPool lists '+show(id)+' but there is no boss with that id')});
  if(!D.bossPool.length)out.push('bossPool needs at least one boss id');
- if(!bo.includes(D.finalBoss))out.push('finalBoss is '+show(D.finalBoss)+' but there is no boss with that id');
+ {const fb=Array.isArray(D.finalBoss)?D.finalBoss:[D.finalBoss];if(!fb.length)out.push('finalBoss needs at least one boss id');fb.forEach(id=>{if(!bo.includes(id))out.push('finalBoss lists '+show(id)+' but there is no boss with that id')})}   // 12-12 (David): a list, the tier 8 boss is one of them at random
  if(isObj(R.scaling)){const a=R.scaling.bossAddTypes;if(!Array.isArray(a)||!a.length)out.push('rules.scaling.bossAddTypes must be a list of enemy ids');else a.forEach(id=>{if(!en.includes(id))out.push('rules.scaling.bossAddTypes lists '+show(id)+' but that is not an enemy id')})}
 
  // text

@@ -248,3 +248,34 @@ body.drag-active{user-select:none;-webkit-user-select:none}
 .drag-ghost.capsule .acard.selling .ac-art{filter:drop-shadow(3px 0 0 var(--mult)) drop-shadow(-3px 0 0 var(--mult)) drop-shadow(0 3px 0 var(--mult)) drop-shadow(0 -3px 0 var(--mult))}
 .drag-ghost.capsule .acard.bagging .ac-art{filter:drop-shadow(3px 0 0 var(--gold)) drop-shadow(-3px 0 0 var(--gold)) drop-shadow(0 3px 0 var(--gold)) drop-shadow(0 -3px 0 var(--gold))}
 .drag-ghost.capsule .acard.bagging{opacity:1}
+
+/* ===== Mythic (rarity with "mythic": true; only the Common Quest makes them. David 12-12: crimson, then (night) iridescent; the Legendary shine; its own hover) =====
+   frame-mythic-3.png (tools/card-frame-mythic.py): a silver frame that wlight.js tints with a soft rainbow film sliding with the light (iridescent).
+   A soft rainbow glow at all times; the name in a pastel rainbow. Hover: the glow drifts through the colours, pastel pixel sparkles drift down
+   and to the left, and the Legendary pixel shine crosses the card. */
+.c6{--rc:var(--c6);--ma:var(--m6a);--mb:var(--m6b);--mc:var(--m6c)}
+.c6::before{opacity:.5;box-shadow:-7px -2px 14px 2px #ffb8e6,7px 2px 14px 2px #b8e8ff,0 5px 14px 2px #c8ffd8,0 -5px 14px 2px #fff4b8}
+.c6.tilting::before{opacity:1;animation:acIrid 2.4s steps(12) infinite}
+@keyframes acIrid{to{filter:hue-rotate(360deg)}}
+.c6 .ac-name{background:linear-gradient(90deg,#ffb8e6,#ffd8b8,#f4ffb8,#c8ffd8,#b8e8ff,#d8c8ff,#ffb8e6) 0 0/10em 100% repeat-x;-webkit-background-clip:text;background-clip:text;color:transparent}
+.c6.tilting .ac-name{animation:acIridName 2.4s steps(12) infinite}
+@keyframes acIridName{to{background-position:-10em 0}}   /* hover only, 5 steps a second: cheap enough to break the transform/opacity rule */
+.framed.c6 .ac-fx::before{content:"";position:absolute;inset:-72px -72px 0 0;opacity:.55;mix-blend-mode:screen;
+  background:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAAAWElEQVR42uWUQQ1AMQhD8S8ALZUwCVNAJuDf39ewQxPI3p2WpJSIrvCJuwFV+rZRJSrsJjGF63xms9hpFV9s7Cbv5KXDS+c5F2gUlA5pFdcBu8mor9qzpT9hsUPZHaL5uwAAAABJRU5ErkJggg==) 0 0/72px 72px;image-rendering:pixelated}
+.framed.c6.tilting .ac-fx::before{animation:acMythPx 3.6s steps(24) infinite}
+@keyframes acMythPx{to{transform:translate(-72px,72px)}}   /* one tile, 3 px per step, so the loop is seamless */
+.framed.c6 .ac-fx::after{content:"";position:absolute;top:0;bottom:0;left:0;width:42px;transform:translateX(-48px);opacity:0;
+  background:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAA4AAAAgCAYAAAAi7kmXAAAAWklEQVR42mNkwAP+/7pzAkXg16NJjDxOy/5/OzGNiYFMQH+NeP2Hgr/si2JgYGD4/+3EtIFxKhNd/TfU/UiM/4ayH4n131D1Iyn+G4p+JNV/Q82P5PhviPkRAM1cnEPrK+TNAAAAAElFTkSuQmCC) 0 0/42px 96px no-repeat;image-rendering:pixelated;filter:saturate(0) brightness(1.15)}
+.framed.c6.tilting .ac-fx::after{animation:acSweepPx 3s infinite}
+.aug.off.c6::before,.acard.sold.c6::before{opacity:0}
+.bag button.bagged.c6{--cc:var(--c6)}
+
+/* Common Quest done (ui.js mythReveal, David 12-12): the Commons shake for a few seconds, then turn Mythic with a burst of pastel rainbow pixels.
+   The shake uses the translate property, so the card's own tilt transform is left alone. */
+.myth-shake{animation:mythShake .14s steps(2) infinite;z-index:4}
+.myth-shake.myth-hard{animation-duration:.09s}
+@keyframes mythShake{0%{translate:-3px 0}25%{translate:3px -3px}50%{translate:3px 3px}75%{translate:-3px 3px}100%{translate:-3px 0}}
+.acard.myth-shake::before{opacity:.9;box-shadow:0 0 14px 3px #fff6c8}
+.myth-pop{animation:mythPop .5s steps(5) 1}
+@keyframes mythPop{0%{scale:1.12}100%{scale:1}}
+#mythfx{position:fixed;inset:0;z-index:60;pointer-events:none;image-rendering:pixelated}

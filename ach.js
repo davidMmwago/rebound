@@ -40,7 +40,7 @@ const COLLECT={
  augs:()=>U.prof().seen.augs, void:()=>U.prof().seen.void, 'augs+void':()=>U.prof().seen.augs.concat(U.prof().seen.void),
  trophies:()=>U.prof().seen.trophies, items:()=>U.prof().seen.items, wonWith:()=>U.prof().seen.wonWith||[],
  bosses:()=>Object.keys(U.prof().stats.bosses).filter(k=>U.prof().stats.bosses[k]>0),
- winsHard:()=>U.prof().seen.winsHard||[], winsExtreme:()=>U.prof().seen.winsExtreme||[], winsInsane:()=>U.prof().seen.winsInsane||[],   // weapons that beat The Eight Ball at that difficulty or higher
+ winsHard:()=>U.prof().seen.winsHard||[], winsExtreme:()=>U.prof().seen.winsExtreme||[], winsInsane:()=>U.prof().seen.winsInsane||[],   // weapons that won a run at that difficulty or higher
  weaponWins:()=>Object.keys(U.prof().stats.weapons).filter(k=>(U.prof().stats.weapons[k].wins||0)>0),
 };
 
@@ -86,7 +86,7 @@ const FLAGS={
  orderCourt:(e)=>e.won&&e.boss==='gavel'&&!e.S.ach.gavelSlams,
  clockStopper:(e,v)=>e.won&&e.boss==='clockwork'&&(e.S.count.clockSpins||0)<=v.spins,
  runTable:(e)=>e.won&&e.boss==='eight'&&!(e.S.count.stalled||0),
- beatBowling:(e)=>e.won&&e.boss==='bowling',   // hidden bosses (12-06): secret achievements
+ beatBowling:(e)=>e.won&&e.boss==='bowling',   // 12-12: final bosses, in the Bosses group (were secret)
  beatPinball:(e)=>e.won&&e.boss==='pinballboss',
  twoOfMe:(e)=>e.won&&e.S.balls.some(b=>b.twin&&b.alive)&&e.S.player.alive,
  jackpot:(e)=>e.won&&e.run.augs.some(a=>a.id==='jackpot'&&AUG.jackpot&&(a.f.g||0)>=AUG.jackpot.v.max),
@@ -98,7 +98,7 @@ const FLAGS={
  commoner:(e)=>e.finalWin&&achRun(e.run).common,
  cursedRiches:(e)=>e.finalWin&&(e.run.void||[]).includes('vgold'),
  minimalist:(e,v)=>e.finalWin&&e.run.augs.length<=v.augs,
- // difficulty modifiers (run.mods, core.js section 7): beat The Eight Ball on a tier or with a modifier on
+ // difficulty modifiers (run.mods, core.js section 7): win a run on a tier or with a modifier on
  winHard:(e)=>e.finalWin&&diffIndex(e.run.mods)>=1,
  winExtreme:(e)=>e.finalWin&&diffIndex(e.run.mods)>=2,
  winInsane:(e)=>e.finalWin&&diffIndex(e.run.mods)>=3,
@@ -171,7 +171,7 @@ function achFightStart(run,S){
  if(!run||run.admin)return;const R=achRun(run);R.rerolls=0;
  if(!run.augs.some(a=>a.id==='glass'))R.glass=false;
  if(S.P.armor>0)R.armor0=false;
- if(run.augs.some(a=>!AUG[a.id]||AUG[a.id].rar!==0)||(run.void||[]).length)R.common=false;
+ if(run.augs.some(a=>!AUG[a.id]||!cqOk(a.id)))R.common=false;   // 12-12 (David): Void augments (run.void) don't count against Commoner; Mythics (Common Quest) count as Common
  achMeasure(run,S);achFlags({run,S,start:true});achEvaluate();
 }
 let achTickT=0;
@@ -184,7 +184,7 @@ function achFightEnd(run,S,enc,won,finalWin){
  if(won){const ok=hpPct>=((DATA.achievements.list.clean_sweep||{}).check||{values:{}}).values.percent;R.sweep=run.stage===0?(ok?1:0):(ok&&R.sweep===run.stage?R.sweep+1:0);
   if(boss&&run.tier>RULES.run.tiersToWin)R.endlessBosses++;
   if(finalWin){const k=diffIndex(run.mods),S_=U.prof().seen;[['winsHard',1],['winsExtreme',2],['winsInsane',3]].forEach(([key,min])=>{if(k>=min){const a=S_[key]||(S_[key]=[]);if(!a.includes(run.weapon))a.push(run.weapon)}})}   // difficulty: every weapon on Hard+, Extreme+, Insane
-  if(boss==='eight'){const w=U.prof().seen.wonWith;for(const id of run.augs.map(a=>a.id).concat(run.void||[]))if(AUG[id]&&!w.includes(id))w.push(id)}}
+  if(finalWin){const w=U.prof().seen.wonWith;for(const id of run.augs.map(a=>a.id).concat(run.void||[]))if(AUG[id]&&!w.includes(id))w.push(id)}}
  achMeasure(run,S);
  achFlags({run,S,enc,won,lost:!won,boss,finalWin:!!finalWin,hpPct,sweep:R.sweep});
  if(won&&boss)R.bought=false;   // a new tier's shopping starts clean
@@ -300,7 +300,7 @@ function renderAch(){
    if(!hide&&p.bar&&!done){const have=Math.min(p.have,p.need),pct=p.need>0?Math.min(100,have/p.need*100):0,lv=p.live!=null&&G.run&&!G.run.admin?Math.min(p.need,p.live):null,lp=lv!=null?Math.min(100,lv/p.need*100):0;
     bar=`<div class="ach-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${p.need}" aria-valuenow="${have}"><i style="width:${pct.toFixed(1)}%"></i>${lv!=null&&lv>0?`<u style="width:${lp.toFixed(1)}%"></u>`:''}</div>
      <div class="ach-num"><span>${esc(achFmt(have))} / ${esc(achFmt(p.need))}</span></div>`}
-   const note=!done&&first&&!d.noRedo?`<div class="ach-when redo">${esc(TX.achRedo)}</div>`:'';   // earned before, then an update added more to do (noRedo: never say so, e.g. Rogues' Gallery, so hidden bosses stay hidden)
+   const note=!done&&first&&!d.noRedo?`<div class="ach-when redo">${esc(TX.achRedo)}</div>`:'';   // earned before, then an update added more to do (noRedo: never say so, e.g. Rogues' Gallery)
    rows+=`<li class="ach${done?' done':''}${hide?' secret':''}${d.id===G.achHit?' hit':''}" data-id="${esc(d.id)}">${done?ACH_ICON:ACH_SIL}<div class="ach-body"><div class="ach-top"><b>${esc(name)}</b></div><p>${esc(text)}</p>${bar}${note}</div></li>`}
   if(rows)h+=`<h4 class="set-sub">${esc(ACH_GROUPS[g]||g)} <span>${gd}/${list.length}</span></h4><ul>${rows}</ul>`}
  h+=`</div><div class="row end"><button class="go back" data-act="ach-close">${esc(TX.achClose)}</button></div></div>`;

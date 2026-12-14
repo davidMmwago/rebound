@@ -223,6 +223,14 @@ html.pxui .sell-tag{border-radius:0;border-style:solid;border-width:6px 6px 12px
 .drag-ghost{position:fixed;z-index:1000;margin:0;padding:0;pointer-events:none;list-style:none}
 .drag-ghost>.aug{margin:0}
 .aug.drag-src,.offer.drag-src{opacity:.3}
+/* with the capsule domes on, only the capsule moves (David 12-12): the card it left stays at full strength and its socket is empty
+   (art, letter, relit picture and dome hidden; the socket number stays) */
+body:has(.drag-ghost.capsule) .aug.drag-src,body:has(.drag-ghost.capsule) .offer.drag-src{opacity:1}
+body:has(.drag-ghost.capsule) .drag-src .ac-art>:not(.ord):not(.domecup){visibility:hidden}
+/* the empty socket as a lit cup the capsule's lower half fits into (dome.js paintCup, David 12-12); only while its capsule is being dragged */
+.ac-art>canvas.domecup{display:none}
+body:has(.drag-ghost.capsule) .drag-src .ac-art>canvas.domecup{display:block}
+html.pxui .aug.empty .ord.cupped{background:none}   /* an empty socket drawn as the cup (dome.js) instead of the dashed circle */
 .drag-ghost>.offer{margin:0}
 .popbit{position:fixed;z-index:70;width:7px;height:7px;border-radius:50%;pointer-events:none}
 

@@ -33,6 +33,15 @@ const ACFG=Object.assign({enabled:true,lightHeight:70,lightOffset:[-30,-45],beve
  hueJoin:35,greySat:.18,sameStep:.035,lighter:.4,darker:.4,shadow:{offset:1,opacity:.35}},((window.GAME_DATA.rules||{}).feel||{}).augmentRelight||{});
 const FCFG=Object.assign({enabled:true,lightHeight:70,lightOffset:[-30,-45],bevel:2,relief:3,dome:.25,darkBelow:.16,metal:true,contrast:2,maxSteps:2,shine:1,highlight:{height:50,power:20,strength:.85}},ACFG.frames||{});
 const BCFG=Object.assign({enabled:true,lightHeight:70,lightOffset:[-30,-45],bevel:2,relief:3,dome:.5,darkBelow:.16,metal:true,contrast:2,maxSteps:2,shine:1,highlight:{height:50,power:20,strength:.85}},ACFG.buttons||{});
+/* Iridescent frames (David 12-12 night, Mythic): silver metal under a soft rainbow film (only the film's colour is added, tint = how much), like a holo
+   card. Its colour bands run across the card and slide as the light moves over it or the card tilts; rounded edges catch a different colour.
+   Settings: rules.feel.augmentRelight.frames.iridescent (rarityClass: the card class it applies to; steps: colours around the rainbow). */
+const IRC=Object.assign({enabled:true,rarityClass:'c6',steps:0,bands:.45,slant:.25,edge:.1,light:.6,highlight:0,saturation:.6,darkest:.3,lightest:.75,tint:.3},FCFG.iridescent||{});   // steps 0: a smooth rainbow
+const HOLO=new Map();
+function holo(t,lum){t=Math.round(t*256)/256%1;const k=t*256*64+(lum*63|0);let c=HOLO.get(k);if(c)return c;
+ const h=t*6,S=IRC.saturation,L=IRC.darkest+(IRC.lightest-IRC.darkest)*lum,C=(1-Math.abs(2*L-1))*S,X=C*(1-Math.abs(h%2-1)),m=L-C/2;
+ const [r,g,b]=h<1?[C,X,0]:h<2?[X,C,0]:h<3?[0,C,X]:h<4?[0,X,C]:h<5?[X,0,C]:[C,0,X];
+ c=[Math.round((r+m)*255),Math.round((g+m)*255),Math.round((b+m)*255)];HOLO.set(k,c);return c}
 for(const k of ['paintedLight','shadeTint','hueJoin','greySat','sameStep','lighter','darker']){if(FCFG[k]==null)FCFG[k]=ACFG[k];if(BCFG[k]==null)BCFG[k]=ACFG[k]}   // frames and buttons share the augments' ramp settings
 if(!CFG.enabled&&!ACFG.enabled&&!FCFG.enabled&&!BCFG.enabled)return;
 const BL=(GAME_DATA.theme||{}).ballLook||{};
@@ -139,6 +148,8 @@ function prepFrame(F,M,lc,rc,C){const key=(C===BCFG?'button ':'frame ')+F.src+' 
 function paint(V,L,Lz){   // Lz: the light's height on the page itself (a picture on a tilted card sees L.z differ from it)
  const P=V.P,C=P.C,o=V.id.data,{w,h,rgba,lit,metal,rid,lvl,nx,ny,nz,base,ramps}=P,n=w*h,T=C.shadeTint||[30,22,56];
  const G=C.contrast||2,M=Math.max(0,C.maxSteps|0),SH=C.shine|0,gl=V.gl&&V.gl.length===n?V.gl:(V.gl=new Uint8Array(n));
+ const IR=V.card&&IRC.enabled&&L.pt&&V.card.classList.contains(IRC.rarityClass)?IRC:null,IS=IR&&IR.steps>0?Math.max(2,IR.steps|0):0,   // Mythic: iridescent
+  iph=IR?(L.D.x*.8+L.D.y*.5)/(w*L.S)*IR.light:0,ikx=IR?IR.bands/w:0,iky=IR?IR.slant/h:0;   // iph: from the light on the page (L.D), not the tilted one, so no jump when the pointer comes near
  // a card frame is long, so its light is a point (L.pt): each pixel sees it from its own spot, L.P in the frame's own axes, L.D on the page,
  // both from the card's centre in CSS px; L.S = CSS px per art pixel. A small picture uses one direction for all its pixels.
  // L.Q (frames): the highlight, a light right above the pointer itself (height highlight.height): how strongly each pixel reflects it
@@ -169,7 +180,10 @@ function paint(V,L,Lz){   // Lz: the light's height on the page itself (a pictur
     if(ri>=0){const R=ramps[ri],top=R.length-1;let lv=Math.max(0,Math.min(top,lvl[p]+s));if(hl>.02)lv=Math.max(lv,Math.min(top,Math.round(lv+(top-lv)*hl)));
      if(lv!==lvl[p]){r=R[lv][0];g=R[lv][1];b=R[lv][2]}}
     else{const v=s+hl*4;if(v>0){const f=Math.min(1,.3*v);r+=(255-r)*f;g+=(255-g)*f;b+=(255-b)*f}
-     else if(v<0){const f=Math.min(1,-.3*v);r+=(T[0]-r)*f;g+=(T[1]-g)*f;b+=(T[2]-b)*f}}}}
+     else if(v<0){const f=Math.min(1,-.3*v);r+=(T[0]-r)*f;g+=(T[1]-g)*f;b+=(T[2]-b)*f}}}
+   if(IR){const x=p%w,y=(p-x)/w;let t=iph+x*ikx+y*iky+(nx[p]+ny[p]*.6)*IR.edge+(hf?hf[p]*IR.highlight:0);t-=Math.floor(t);if(IS)t=Math.floor(t*IS)/IS;   // the hue: along the card, the light, the edges
+    const lm=Math.min(1,(.299*r+.587*g+.114*b)/235),c=holo(t,lm),c0=.299*c[0]+.587*c[1]+.114*c[2],k=IR.tint*(.55+.45*lm);   // a film over the silver:
+    r=Math.max(0,Math.min(255,Math.round(r+(c[0]-c0)*k)));g=Math.max(0,Math.min(255,Math.round(g+(c[1]-c0)*k)));b=Math.max(0,Math.min(255,Math.round(b+(c[2]-c0)*k)))}}   // only the rainbow's colour is added, the metal keeps its brightness
   o[i]=r;o[i+1]=g;o[i+2]=b;o[i+3]=rgba[i+3]}
  if(V.last){let same=true;for(let i=0;i<o.length;i++)if(o[i]!==V.last[i]){same=false;break}if(same)return}   // whole steps: most light moves change no pixel, so nothing to redraw
  else V.last=new Uint8ClampedArray(o.length);
@@ -213,7 +227,7 @@ function adoptFrame(el){
  const out=document.createElement('canvas');out.className='wlf';out.setAttribute('aria-hidden','true');
  out.style.cssText='position:absolute;top:0;left:calc(-1 * var(--fsl,48px));width:calc(100% + var(--fsl,48px) + var(--fsr,48px));height:100%;image-rendering:pixelated;pointer-events:none';
  el.appendChild(out);const c=document.createElement('canvas');
- views.push({kind:'frame',C:FCFG,el,out,og:out.getContext('2d'),F,lc,rc,c,g:c.getContext('2d'),M:0,key:'',P:null,id:null});
+ views.push({kind:'frame',C:FCFG,el,out,og:out.getContext('2d'),F,lc,rc,c,g:c.getContext('2d'),M:0,key:'',P:null,id:null,card});
 }
 /* The gold Buy buttons (pixel coin on augment offers, pixel pill on tune-ups and items; drawn by pixelButtons() in ui.js as CSS pictures):
    relit like the frames, as a canvas inside the button behind its text (z-index -1 in the button's own stacking context). The pill
@@ -273,7 +287,8 @@ function frame(now){
     const pw=Q.pw,far=Q.z*Math.tan(2*Math.acos(Math.pow(.02,1/pw)));Q.far=far*far;   // beyond this it lifts nothing
     if(Math.max(0,Math.abs(Q.x)-Wd/2)**2+Math.max(0,Math.abs(Q.y)-Hd/2)**2>Q.far)Q=null}   // pointer nowhere near this card
    const key=[Pl.x,Pl.y,Pl.z,D.x,D.y].map(v=>Math.round(v/S)).join(',');   // redrawn when the light moves about one art pixel
-   if(key!==V.key&&(near||spare-->0)){V.key=key;paint(V,{pt:true,P:Pl,D,S,Q},0)}
+   const irid=V.card&&IRC.enabled&&V.card.classList.contains(IRC.rarityClass);   // an iridescent frame's colours move with the light everywhere: redrawn every time, never left to catch up
+   if(key!==V.key&&(near||irid||spare-->0)){V.key=key;paint(V,{pt:true,P:Pl,D,S,Q},0)}
    continue}
   const C=V.P.C,cx=r.left+r.width/2,cy=r.top+r.height/2,off=C.lightOffset||[0,0];
   const Ls=norm(lit.x+off[0]-cx,lit.y+off[1]-cy,C.lightHeight);   // the light on screen

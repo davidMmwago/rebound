@@ -131,7 +131,7 @@ function cardInfo(card){
  return{rc,metal:metal.every(Boolean)?metal:null}}
 function adopt(host,kind){
  host.dataset.dome='1';
- if(kind==='ghost'){host.dataset.domeG='1';host.querySelectorAll('canvas.dome,canvas.domebase,canvas.wlo').forEach(c=>c.remove());
+ if(kind==='ghost'){host.dataset.domeG='1';host.querySelectorAll('canvas.dome,canvas.domebase,canvas.domecup,canvas.wlo').forEach(c=>c.remove());
   const im=host.querySelector('img.icon');if(im)delete im.dataset.wl}   // wlight.js relights the copy's picture live (tilted with the capsule)
  const cv=document.createElement('canvas');cv.className='dome';cv.setAttribute('aria-hidden','true');
  cv.style.cssText='position:absolute;pointer-events:none;image-rendering:pixelated;z-index:3';
@@ -151,7 +151,7 @@ function size(V){
  const N=2*(Math.ceil(CFG.R)+4)+(A%2);
  if(N!==V.N||S!==V.S||A!==V.A){V.N=N;V.S=S;V.A=A;V.cv.width=N;V.cv.height=N;V.id=V.g.createImageData(N,N);
   const hw=V.host.offsetWidth,hh=V.host.offsetHeight;
-  for(const c of V.base?[V.cv,V.base]:[V.cv]){c.width=N;c.height=N;c.style.width=N*S+'px';c.style.height=N*S+'px';c.style.left=(hw-N*S)/2+'px';c.style.top=(hh-N*S)/2+'px'}V.key='';V.baseKey=''}
+  for(const c of [V.cv,V.base,V.cup].filter(Boolean)){c.width=N;c.height=N;c.style.width=N*S+'px';c.style.height=N*S+'px';c.style.left=(hw-N*S)/2+'px';c.style.top=(hh-N*S)/2+'px'}V.key='';V.baseKey='';V.cupKey=''}
 }
 /* The socket under the art for the drag copy: the frame picture's circle around the art (the dark hole with its black ring, out to the rim
    under the dome's edge), so a letter-only augment still has its dark background. Read from the frame picture once per rarity. */
@@ -180,6 +180,45 @@ function sway(V,r,dt){
  return T.M}
 const turn=(M,v)=>({x:M[0][0]*v.x+M[0][1]*v.y+M[0][2]*v.z,y:M[1][0]*v.x+M[1][1]*v.y+M[1][2]*v.z,z:M[2][0]*v.x+M[2][1]*v.y+M[2][2]*v.z});
 function tiltFor(el){const h=el.closest&&el.closest('.drag-ghost .ac-art');if(!h)return null;const V=views.find(v=>v.host===h);return V&&V.tilt&&V.tilt.M||null}
+/* The empty socket as a cup (David 12-12: "the empty space should look like it has depth where the other side of the capsule will fit";
+   then: no pure black, one standard colour, and on every empty socket too). Drawn in the socket a capsule was lifted from while it is
+   dragged (inside the frame's black ring) and in every empty socket (with its own one-pixel outline), lit by the same light: a curved
+   inner wall (bright on the side away from the light, the near side in the rim's shadow), a one-pixel ledge where the capsule's lower half
+   seats, and a shallow floor in the middle. Colours: rules.feel.augmentDome.cupColours, darkest to lightest, the same for every rarity. */
+const hexes=a=>(a||[]).map(hex).filter(Boolean);
+function paintCup(V,L){
+ if(!V.cup){const b=document.createElement('canvas');b.className='domecup';b.setAttribute('aria-hidden','true');
+  b.style.cssText='position:absolute;pointer-events:none;image-rendering:pixelated;z-index:0';V.host.prepend(b);V.cup=b;V.cg=b.getContext('2d');V.N=0;size(V);
+  if(V.kind==='empty'){b.style.zIndex='-1';V.host.style.isolation='isolate';V.host.classList.add('cupped')}}   // behind the socket number
+ const C=CFG,empty=V.kind==='empty',Rc=empty?(C.cupEmptyR||10.3):(C.cupR||10.5),RW=empty?(C.cupRim==null?1.8:C.cupRim):0,q=40,key=ver+'|'+Math.round(L.x*q)+','+Math.round(L.y*q)+','+Math.round(L.z*q);
+ if(key===V.cupKey)return;V.cupKey=key;
+ let ramp=hexes(C.cupColours);if(ramp.length<3)ramp=hexes(['#2a2140','#32284b','#3c3157','#483c66','#594c79','#706392','#9087ad']);
+ const line=hex(C.cupOutline||'#15101c'),aa=C.cupAA!==false;
+ const N=V.N,c=N/2,id=V.cg.createImageData(N,N),D=id.data,top=ramp.length-1,u=top/6;   // t below is on a 0..6 scale
+ const az=Math.hypot(L.x,L.y)>1e-4?{x:L.x/Math.hypot(L.x,L.y),y:L.y/Math.hypot(L.x,L.y)}:{x:-.7071,y:-.7071};
+ const Rl=Math.round(Rc*.62*2)/2,Rw=Rc+1.6,Rf=Rl*3;   // ledge radius; the wall and floor curves
+ const deep=empty?1.5:1,reach=Math.max(1.5,Math.min(Rc*.8,((1-Math.max(0,L.z))*Rc*1.1+1)*deep));   // how far the rim's shadow falls into the cup
+ const freach=Math.max(.6,Math.min(Rl*.6,(1-Math.max(0,L.z))*Rl*.7+.6));    // and the ledge's onto the floor
+ for(let y=0;y<N;y++)for(let x=0;x<N;x++){const dx=x+.5-c,dy=y+.5-c,d=Math.hypot(dx,dy),o=(y*N+x)*4;
+  if(d>=Rc){if(!empty||d>=Rc+RW+1)continue;let col=line;
+   if(d<Rc+RW){   // the empty socket's own raised rim (a card's frame gives its socket one): rounded, lit on the side facing the light
+    const sp=((d-Rc)/RW)*2-1,rx=dx/d,ry=dy/d,n=norm(rx*sp*.9,ry*sp*.9,Math.sqrt(Math.max(.05,1-(sp*.9)**2))),dl=n.x*L.x+n.y*L.y+n.z*L.z;
+    col=ramp[Math.max(0,Math.min(top,Math.round((2.4+dl*6)*u)))];
+    if(aa&&Rc+RW-d<.35)col=[(col[0]+line[0])>>1,(col[1]+line[1])>>1,(col[2]+line[2])>>1]}   // soften the stair corners so the rim reads round
+   D[o]=col[0];D[o+1]=col[1];D[o+2]=col[2];D[o+3]=aa&&d>=Rc+RW+.65?128:255;continue}
+  const dirL=d>1e-6?(dx*az.x+dy*az.y)/d:0;let t;
+  if(d>=Rl+.5){   // the wall
+   const nz=Math.sqrt(Math.max(0,1-(d/Rw)**2)),n=norm(-dx/Rw,-dy/Rw,nz),dl=n.x*L.x+n.y*L.y+n.z*L.z;
+   t=1.2+dl*5;if(Math.hypot(dx+az.x*reach,dy+az.y*reach)>=Rc-.3)t-=1.7;   // in the rim's shadow
+   if(d>=Rc-1)t+=empty?(dirL<-.35?-.4:-2.2):(dirL<-.35?1:dirL>.35?-.6:0);   // the lip: catches light on the far side (empty sockets: a dark crease under their rim)
+  }else if(d>=Rl-.5){   // the ledge: a step down, its face lit on the side away from the light
+   t=dirL<-.25?6:dirL>.25?.4:2.6;
+  }else{   // the floor: shallow, in the ledge's shadow on the light's side
+   const nz=Math.sqrt(Math.max(0,1-(d/Rf)**2)),n=norm(-dx/Rf,-dy/Rf,nz),dl=n.x*L.x+n.y*L.y+n.z*L.z;
+   t=1.5+dl*2.6;if(Math.hypot(dx+az.x*freach,dy+az.y*freach)>=Rl-.4)t-=1.3}
+  const col=ramp[Math.max(0,Math.min(top,Math.round(t*u)))];
+  D[o]=col[0];D[o+1]=col[1];D[o+2]=col[2];D[o+3]=255}
+ V.cg.putImageData(id,0,0)}
 function frame(now){
  requestAnimationFrame(frame);
  const dt=Math.min(.1,(now-last)/1000);last=now;
@@ -192,7 +231,10 @@ function frame(now){
   const card=V.host.closest('.acard'),shopOffer=!!(card&&card.classList.contains('offer'));
   const show=CFG.on&&(V.kind!=='empty'||CFG.empty)&&(V.ghost||!shopOffer||CFG.shop);
   if(V.base&&V.base.hidden!==!show)V.base.hidden=!show;
-  if(V.cv.hidden!==!show)V.cv.hidden=!show;if(!show)continue;
+  if(V.cv.hidden!==!show)V.cv.hidden=!show;
+  const cupHere=CFG.on&&CFG.cups!==false&&V.kind==='empty';
+  if(V.cup&&V.cup.hidden!==!cupHere&&V.kind==='empty'){V.cup.hidden=!cupHere;V.host.classList.toggle('cupped',cupHere)}
+  if(!show&&!cupHere)continue;
   const r=V.host.getBoundingClientRect();if(!r.width||r.bottom<-50||r.top>VH+50||r.right<-50||r.left>VW+50)continue;
   size(V);
   const off=CFG.lightOffset||[0,0],cx=r.left+r.width/2,cy=r.top+r.height/2;
@@ -201,6 +243,8 @@ function frame(now){
   const M=near?frameOf(V.host):[[1,0,0],[0,1,0],[0,0,1]];
   let L={x:M[0][0]*Ls.x+M[0][1]*Ls.y+M[0][2]*Ls.z,y:M[1][0]*Ls.x+M[1][1]*Ls.y+M[1][2]*Ls.z,z:M[2][0]*Ls.x+M[2][1]*Ls.y+M[2][2]*Ls.z};
   if(V.ghost){const n=turn(sway(V,r,dt),L),d=Math.hypot(n.x,n.y,n.z)||1;L={x:n.x/d,y:n.y/d,z:n.z/d}}
+  if(cupHere||CFG.cups!==false&&!V.ghost&&card&&card.classList.contains('drag-src')&&document.querySelector('.drag-ghost.capsule'))paintCup(V,L);
+  if(!show)continue;
   const qk=40,key=ver+'|'+Math.round(L.x*qk)+','+Math.round(L.y*qk)+','+Math.round(L.z*qk)+(CFG.lens>0?'|'+(V.host.querySelector('canvas.wlo')||{})._domeT:'');
   if(key===V.key&&!(CFG.lens>0&&near))continue;V.key=key;
   const ci=card?cardInfo(card):{rc:[150,150,170],metal:null};
