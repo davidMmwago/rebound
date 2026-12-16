@@ -815,3 +815,16 @@ body.drag-active .card.sockets.buy-armed::after{border-style:solid}
 /* "-$X" when you spend gold in the shop (ui.js goldPop), in the damage numbers' font and outline */
 .goldpop{position:fixed;z-index:70;pointer-events:none;font-family:var(--body);font-weight:400;font-size:calc(var(--dpx,32.68px)*.6);line-height:1;color:var(--gold);white-space:nowrap;
  text-shadow:2px 0 0 var(--ink),-2px 0 0 var(--ink),0 2px 0 var(--ink),0 -2px 0 var(--ink),2px 2px 0 var(--ink),-2px 2px 0 var(--ink),2px -2px 0 var(--ink),-2px -2px 0 var(--ink);transform-origin:left center}
+/* Saved run (12-16, David's wireframe): Start run full width, under it a smaller Continue with the weapon and tier/fight to its right.
+   Stuck to the bottom of the left column so both stay in view; Best sits right-aligned in the "Choose your weapon" heading. */
+#left .runbox{margin-top:auto;display:flex;flex-direction:column;gap:10px;padding:10px 0 2px;background:var(--ink);z-index:2}
+#left .runbox .resume{flex-wrap:nowrap;gap:14px}
+#left .runbox .resume .go{font-size:calc(var(--dpx,32.68px)*.7);padding:5px 16px;flex:none}
+#left .runbox .resume b{font-size:calc(var(--bfs,13.333px)*1.6)}
+.weaponsbox h3 .best{margin-left:auto}
+/* Achievements search box (12-16), on every tab */
+.ach-search{font:inherit;font-size:var(--bfs,13.333px);color:var(--chalk);background:var(--ink);border:2px solid var(--drop);border-radius:8px;padding:5px 9px;width:100%;min-width:0;flex:none}
+.ach-search:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+html.pxui .ach-search{border-radius:0}
+.ach-none{color:var(--dim);text-align:center;margin:16px 0}
+@media (min-width:900px){#left .runbox{position:sticky;bottom:0}}   /* sticky only where the left column scrolls on its own */

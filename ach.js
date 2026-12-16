@@ -278,7 +278,8 @@ function achUnlockList(){
  for(const id of all){
   if(!seen.has(id)){html+=U.unknownCard?U.unknownCard('<div class="un-marks"></div>'):'<div class="un none">???</div>';continue}
   n++;const foot=`<div class="un-marks">${mark(bought.has(id),TX.achPurchased,ACH_TICK)}${mark(won.has(id),TX.achWon,ACH_ICON)}</div>`;
-  html+=U.augCard?U.augCard({id,kind:'offer',tag:'div',cls:' un-card',foot,attrs:` data-tip="${esc(unlockTip(id))}"`}):`<div class="un">${esc(AUG[id].name)}${foot}</div>`}
+  const tip=unlockTip(id),q=` data-q="${esc(tip.toLowerCase())}"`;   // data-q: what the search box matches (name and full text, weapon versions too)
+  html+=U.augCard?U.augCard({id,kind:'offer',tag:'div',cls:' un-card',foot,attrs:` data-tip="${esc(tip)}"${q}`}):`<div class="un"${q}>${esc(AUG[id].name)}${foot}</div>`}
  html+='</div>';
  return{html,seen:n,total:all.length};
 }
@@ -288,8 +289,9 @@ function renderAch(){
  const date=t=>new Date(t).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'});
  let h=`<div class="sheet achsheet${un?' unl':''}" role="dialog" aria-modal="true" aria-labelledby="ach-title"><div class="eyebrow">${esc(un?tpl(TX.achSeenCount,{n:un.seen,total:un.total}):tpl(TX.achEyebrow,{done:c.done,total:c.total}))}</div><h2 id="ach-title">${esc(TX.achTitle)}</h2>
   <div class="seg ach-tabs" role="group">${[['all',TX.achAll],['left',TX.achLeft],['done',TX.achDone],['unlocks',TX.achUnlocks]].map(([k,l])=>`<button data-act="ach-tab" data-v="${k}" aria-pressed="${tab===k}">${esc(l)}</button>`).join('')}</div>
+  <input type="search" class="ach-search" id="ach-q" placeholder="${esc(TX.achSearch||'Search')}" aria-label="${esc(TX.achSearch||'Search')}" autocomplete="off" spellcheck="false" value="${esc(G.achQ||'')}">
   ${G.run&&G.run.admin?`<p class="set-note">${esc(TX.achAdmin)}</p>`:''}<div class="ach-list">`;
- if(un){h+=un.html+`</div><div class="row end"><button class="go back" data-act="ach-close">${esc(TX.achClose)}</button></div></div>`;m.innerHTML=h;const l=m.querySelector('.ach-list');if(l)l.scrollTop=keepScroll;if(U.fixTips)U.fixTips();return}
+ if(un){h+=un.html+`</div><div class="row end"><button class="go back" data-act="ach-close">${esc(TX.achClose)}</button></div></div>`;achDone(m,h,keepScroll);if(U.fixTips)U.fixTips();return}
  const groups={};for(const d of ACH_DEF)(groups[d.group]||(groups[d.group]=[])).push(d);
  const order=Object.keys(ACH_GROUPS).concat(Object.keys(groups).filter(g=>!(g in ACH_GROUPS)));
  for(const g of order){const list=groups[g];if(!list)continue;let rows='',gd=0;
@@ -301,10 +303,21 @@ function renderAch(){
     bar=`<div class="ach-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${p.need}" aria-valuenow="${have}"><i style="width:${pct.toFixed(1)}%"></i>${lv!=null&&lv>0?`<u style="width:${lp.toFixed(1)}%"></u>`:''}</div>
      <div class="ach-num"><span>${esc(achFmt(have))} / ${esc(achFmt(p.need))}</span></div>`}
    const note=!done&&first&&!d.noRedo?`<div class="ach-when redo">${esc(TX.achRedo)}</div>`:'';   // earned before, then an update added more to do (noRedo: never say so, e.g. Rogues' Gallery)
-   rows+=`<li class="ach${done?' done':''}${hide?' secret':''}${d.id===G.achHit?' hit':''}" data-id="${esc(d.id)}">${done?ACH_ICON:ACH_SIL}<div class="ach-body"><div class="ach-top"><b>${esc(name)}</b></div><p>${esc(text)}</p>${bar}${note}</div></li>`}
-  if(rows)h+=`<h4 class="set-sub">${esc(ACH_GROUPS[g]||g)} <span>${gd}/${list.length}</span></h4><ul>${rows}</ul>`}
+   rows+=`<li class="ach${done?' done':''}${hide?' secret':''}${d.id===G.achHit?' hit':''}" data-id="${esc(d.id)}" data-q="${esc((name+' '+text).toLowerCase())}">${done?ACH_ICON:ACH_SIL}<div class="ach-body"><div class="ach-top"><b>${esc(name)}</b></div><p>${esc(text)}</p>${bar}${note}</div></li>`}
+  if(rows)h+=`<h4 class="set-sub ach-grp">${esc(ACH_GROUPS[g]||g)} <span>${gd}/${list.length}</span></h4><ul>${rows}</ul>`}
  h+=`</div><div class="row end"><button class="go back" data-act="ach-close">${esc(TX.achClose)}</button></div></div>`;
- m.innerHTML=h;const l=m.querySelector('.ach-list');if(l)l.scrollTop=keepScroll;
+ achDone(m,h,keepScroll);
 }
+/* The search box above every tab (David, 12-16): hides rows and cards whose name and text do not hold every typed word; on the Unlocks tab
+   the ??? cards hide too. The words stay when you switch tabs or the panel redraws (G.achQ), and a redraw keeps the box focused. */
+function achDone(m,h,keepScroll){const had=document.activeElement&&document.activeElement.id==='ach-q',pos=had?document.activeElement.selectionStart:null;
+ m.innerHTML=h;
+ const q=$('#ach-q');if(q){q.addEventListener('input',()=>{G.achQ=q.value;achSearch(m)});if(had){q.focus({preventScroll:true});try{q.setSelectionRange(pos,pos)}catch(e){}}}
+ achSearch(m);const l=m.querySelector('.ach-list');if(l)l.scrollTop=keepScroll}
+function achSearch(m){const words=(G.achQ||'').toLowerCase().split(/\s+/).filter(Boolean),hit=el=>{const s=el.dataset.q;return s!=null&&words.every(w=>s.includes(w))};
+ const list=m.querySelector('.ach-list');if(!list)return;let any=false;
+ for(const el of list.querySelectorAll('li.ach,.un-cards>*')){const on=!words.length||hit(el);el.hidden=!on;if(on)any=true}
+ for(const g of list.querySelectorAll('h4.ach-grp')){const ul=g.nextElementSibling,on=!ul||!!ul.querySelector('li.ach:not([hidden])');g.hidden=!on;if(ul)ul.hidden=!on}
+ let none=list.querySelector('.ach-none');if(!any&&words.length){if(!none){none=document.createElement('p');none.className='ach-none';list.appendChild(none)}none.textContent=TX.achNoMatch||'Nothing matches.'}else if(none)none.remove()}
 return{achShopSeen,achSetup,achBadge,openAch,closeAch,renderAch,achEvaluate,achFightStart,achFightEnd,achTick,achShop,achUsed,achPayout,achProgress,achReset,live:()=>ACH_LIVE,done:()=>ACH_DONE,MEASURE,FLAGS,ACH_DEF};
 }

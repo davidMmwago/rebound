@@ -145,7 +145,7 @@ function savePrefs(){try{localStorage.setItem('ricochet-rogue',JSON.stringify({m
    A new field: add it to blankProfile() and fixProfile() fills it in old saves. A change that cannot be filled in: raise SAVE_V and
    convert older saves at the top of fixProfile(). Sound, speed and lighting stay in the per-device prefs above, not in the save. */
 const SAVE_KEY='rebound-save',SAVE_V=1,SEEN=['augs','void','trophies','items','wonWith','shop','bought','winsHard','winsExtreme','winsInsane'];   // winsHard/Extreme/Insane: weapons that won a run on Hard or higher, Extreme or higher, Insane
-const STAT0={runsStarted:0,runsWon:0,deaths:0,fightsWon:0,bossesBeaten:0,eliteWins:0,kills:0,damage:0,bestHit:0,bestTier:0,goldEarned:0,goldSpent:0,augsSold:0};
+const STAT0={runsStarted:0,runsWon:0,deaths:0,fightsWon:0,bossesBeaten:0,eliteWins:0,kills:0,damage:0,bestHit:0,bestTier:0,bestFight:0,goldEarned:0,goldSpent:0,augsSold:0};
 function blankProfile(){return{v:SAVE_V,created:Date.now(),saved:0,stats:Object.assign({},STAT0,{weapons:{},bosses:{}}),seen:{augs:[],void:[],trophies:[],items:[],wonWith:[],shop:[],bought:[],winsHard:[],winsExtreme:[],winsInsane:[]},unlocks:{},ach:{best:{},flags:{}},mods:{},run:null}}   // mods: the difficulty modifiers picked for the next run
 /* Checks a parsed save and fills in anything missing. Returns null if it is not a Rebound save or is from a newer version. */
 function fixProfile(p){
@@ -187,7 +187,8 @@ function savedRun(){const s=PROF.run;return s&&runUsable(s.run)?s:null}
 const LS=()=>PROF.stats,wStat=w=>LS().weapons[w]||(LS().weapons[w]={runs:0,wins:0,best:0});
 function seenAdd(k,ids){const a=PROF.seen[k];for(const id of ids)if(id&&!a.includes(id))a.push(id)}
 function noteRunStart(run){if(run.admin)return;LS().runsStarted++;wStat(run.weapon).runs++}
-function noteFightStart(run){if(run.admin)return;seenAdd('augs',run.augs.map(a=>a.id));seenAdd('void',run.void||[]);seenAdd('trophies',run.trophies||[])}
+function noteFightStart(run){if(run.admin)return;LS().bestFight=Math.max(LS().bestFight||0,run.tier*3+run.stage);   // furthest fight reached: tier*3 + stage (0 Fight 1, 1 Fight 2, 2 Boss)
+ seenAdd('augs',run.augs.map(a=>a.id));seenAdd('void',run.void||[]);seenAdd('trophies',run.trophies||[])}
 function noteItemsUsed(run){if(!run.admin)seenAdd('items',run.active||[])}
 function noteFightEnd(run,S,enc,won,pay){
  if(run.admin)return;const s=LS();
@@ -802,7 +803,7 @@ function tuneText(k){
 /* Each tune-up box takes a faint hue of its stat's colour (data "color"): the pixel frame drawn for it by pixelFrames(), or a tinted background without pixel panels. */
 function tuneStyle(k){const c=(DATA.tuneUps[k]||{}).color;return c?` style="--tu:${c}${PXF['tu-'+k]?';border-image-source:var(--pf-tu-'+k+')':''}"`:''}
 /* Title screen. Left: the weapon you picked (its one-sentence description, a window onto your ball holding it, its base stats and its Ramp), the
-   difficulty modifiers switched on and off right there, and Start run. Right: New run and the weapons (a click picks one, it does not start the run).
+   difficulty modifiers switched on and off right there, and Start run. Right: the weapons with Best beside the heading (a click picks one, it does not start the run).
    The rules and the glossary moved to the Rules panel (rulesHtml()), opened by the Rules button in the header between Pause and the achievements. */
 const pickW=()=>WEAPONS[G.pick]?G.pick:Object.keys(WEAPONS)[0];
 let PICKRUN=null;   // a throwaway new run of the picked weapon with the current modifiers, only for the preview window (setupBallView)
@@ -822,13 +823,19 @@ function weaponCard(k){const w=WEAPONS[k],src=((AS.images.icons||{}).weapons||{}
  const alt=k==='bow'&&(H.bowLoaded||H.bowDrawn)?`<img class="icon wi-alt" src="${esc(WHOV.bowArrow==='drawn'?H.bowDrawn||H.bowLoaded:H.bowLoaded||H.bowDrawn)}" alt="">`:'';
  return `<button class="weapon wcard${sel?' sel':''}" data-act="weapon" data-w="${k}" aria-pressed="${sel}"><span class="wi-box" aria-hidden="true"><span class="wi"${src?` style="--src:url('${esc(src)}');--shm:url('${esc((H.shine||{})[k]||src)}')"`:''}><span class="wj">${inner}${alt}</span></span></span><b class="wc-name">${w.name}</b></button>`}
 function titleLeft(){
- const k=pickW(),w=WEAPONS[k],m=PROF.mods,T=diffOf(m),saved=!!savedRun(),go=cls=>`<button class="go start ${cls}" data-act="start"${saved||cls!=='start-bot'?'':' data-primary'}>${esc(TX.startRun||'Start run')}</button>`;
+ const k=pickW(),w=WEAPONS[k],m=PROF.mods,T=diffOf(m),sv=savedRun(),saved=!!sv,go=cls=>`<button class="go start ${cls}" data-act="start"${saved||cls!=='start-bot'?'':' data-primary'}>${esc(TX.startRun||'Start run')}</button>`;
  return `<section class="card pick" id="pickcard"><div class="pick-h"><h2>${w.name}</h2>${go('start-top')}</div><p class="pick-desc">${rich(terms(w.blurb,k))}</p>
   <div class="pick-top"><div class="ballwin"><canvas id="ballcv" aria-hidden="true"></canvas>${w.blades>1?`<i class="wcount">×${w.blades}</i>`:''}</div><dl class="pickstats">${pickStats(k)}</dl></div>
   <p class="ramp"><b class="hint" data-tip="${esc(tpl(TX.rampTip||'',{weapon:w.name,ramp:w.ramp}))}">${TX.rampLabel}</b> ${rich(terms(w.ramp,k))}. ${TX.rampResets}</p></section>
  <section class="card diffcard pickdiff" style="--dc:${T.ball}"><h3>${TX.modsCardTitle||'Difficulty'} <span class="diffname">${ballDot(T.ball)}${esc(T.name)}</span><em>${esc(tpl(TX.modsTotal||'{n} points',{n:modPoints(m)}))}</em></h3>
   <ul class="modlist">${MOD_IDS.map(id=>{const on=!!m[id];return `<li><button class="modrow${on?' on':''}" data-act="mod-toggle" data-id="${id}" role="switch" aria-checked="${on}"><span class="mtog" aria-hidden="true"><i></i></span><b>${esc(MODS[id].name)}</b><em>${esc(tpl(TX.modsPoints||'{n} pts',{n:MODS[id].points||0}))}</em><span class="mtxt">${esc(modText(id))}</span></button></li>`}).join('')}</ul></section>
- ${go('start-bot')}`}
+ ${saved?runBox(sv,go('start-bot')):go('start-bot')}`}
+/* With a saved run, the bottom of the left column holds Start run (full width) and under it a smaller Continue with the run's weapon and
+   tier/fight beside it (David's wireframe, 12-16). It stays stuck to the bottom of the column, so the Start run in the weapon card is not needed. */
+function runBox(sv,start){const r=sv.run,W=WEAPONS[r.weapon];
+ return `<section class="runbox">${start}<div class="resume"><button class="go" data-act="resume" data-primary>${TX.continueRun}</button><div><b>${W.name}${modPoints(r.mods)?' '+diffTag(r.mods):''}</b><span>${sv.phase==='victory'?TX.continueEndless:tpl(TX.ballBoxNote,{tier:r.tier,stage:stageName(r.stage)})}</span></div></div></section>`}
+/* Best: the furthest fight reached ("Best: Tier 9 Fight 1"); older saves only know the highest boss beaten, so they show that boss. */
+function bestLine(){const n=LS().bestFight||(G.best?G.best*3+2:0);return n?t('bestRun',{tier:Math.floor(n/3),stage:stageName(n%3)}):''}
 /* Start run sits at the bottom of the left column; when the column is too short to show it without scrolling, it moves to the top right of the
    weapon card instead (class "tight"). Checked after every title render and on resize. */
 function pickWeapon(k){if(!WEAPONS[k]||G.phase!=='title')return;G.pick=k;savePrefs();
@@ -836,7 +843,7 @@ function pickWeapon(k){if(!WEAPONS[k]||G.phase!=='title')return;G.pick=k;savePre
  for(const b of document.querySelectorAll('#side .weapon')){const on=b.dataset.w===k;b.classList.toggle('sel',on);b.setAttribute('aria-pressed',on)}
  setupBallView();fitPick();fixTips();
  if(!window.matchMedia('(min-width: 900px)').matches){const c=$('#pickcard');if(c)c.scrollIntoView({block:'start',behavior:reduce?'auto':'smooth'})}}   // phones: the preview sits under the weapons
-function fitPick(){if(G.phase!=='title')return;left.classList.remove('tight');if(left.scrollHeight>left.clientHeight+1)left.classList.add('tight')}
+function fitPick(){if(G.phase!=='title')return;left.classList.remove('tight');if($('#left .runbox'))return;if(left.scrollHeight>left.clientHeight+1)left.classList.add('tight')}
 /* The Rules panel: the rules line and the glossary that used to fill the title screen's left column. */
 function rulesHtml(){return `<p>${rich(TX.howBody)}</p><dl class="gloss">${Object.keys(KDEF).filter(k=>k[0]!=='_').map(k=>`<div><dt${KW[k]?' style="color:'+KW[k]+'"':''}>${k}</dt><dd>${tpl(KDEF[k])}</dd></div>`).join('')}</dl>`}
 function openRules(){let m=$('#rulespanel');if(!m){m=document.createElement('div');m.id='rulespanel';m.className='modal';m.hidden=true;document.body.appendChild(m);m.addEventListener('click',e=>{if(e.target===m)closeRules()})}
@@ -845,12 +852,9 @@ function openRules(){let m=$('#rulespanel');if(!m){m=document.createElement('div
  m.hidden=false;fixTips();const c=m.querySelector('[data-act="rules-close"]');if(c)c.focus({preventScroll:true})}
 function closeRules(){G.rulesOpen=false;const m=$('#rulespanel');if(m)m.hidden=true;if(G.rulesPaused){G.rulesPaused=false;G.paused=false;renderCtl()}const b=$('[data-act="rules"]');if(b)b.focus({preventScroll:true})}
 function titlePanel(){
- let h=`<section class="card hero"><h1>${TX.heroHeadline}</h1>${TX.heroBody?`<p>${t('heroBody',{tiers:RULES.run.tiersToWin})}</p>`:''}
-  ${G.best?`<p class="best">${t('bestRun',{tier:G.best})}</p>`:''}</section>`;
- {const sv=savedRun();if(sv){const r=sv.run,W=WEAPONS[r.weapon];   // the saved run: Continue, above the weapons (Start run on the left starts a new run instead)
-  h+=`<section class="card resume"><button class="go" data-act="resume" data-primary>${TX.continueRun}</button><div><b>${W.name}${modPoints(r.mods)?' '+diffTag(r.mods):''}</b><span>${sv.phase==='victory'?TX.continueEndless:tpl(TX.ballBoxNote,{tier:r.tier,stage:stageName(r.stage)})}</span><small>${TX.continueNote}</small></div></section>`}}
+ let h='';   // New run block and Continue removed from here (12-16): Continue sits under Start run on the left, Best beside the heading
  if(G.assetErrors.length)h+=`<section class="card warn"><h3>Some files did not load</h3><p>The game is using its built-in look for these. Check the paths in game-data.json:</p><ul>${G.assetErrors.map(s=>`<li>${s}</li>`).join('')}</ul></section>`;
- h+=`<section class="card weaponsbox"><h3>${TX.pickWeapon} <span>${TX.pickWeaponHint}</span></h3><div class="weapons">`;
+ h+=`<section class="card weaponsbox"><h3>${TX.pickWeapon} <span>${TX.pickWeaponHint}</span>${bestLine()?`<span class="best">${bestLine()}</span>`:''}</h3><div class="weapons">`;
  for(const k of Object.keys(WEAPONS)){const w=WEAPONS[k];
   h+=weaponCard(k)}
  h+=`</div></section>`;
